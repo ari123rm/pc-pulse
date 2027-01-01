@@ -9,7 +9,7 @@ try {
   document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
 } catch {}
 </script>
-<title>PC Pulse v2.3 — Analisador Gaming</title>
+<title>PC Pulse v2.4 — Analisador Gaming</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -472,8 +472,152 @@ button.danger-soft:hover:not(:disabled) {
 .badge.ok { background: var(--ok-soft); color: var(--ok-text); }
 .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
 .badge.action { background: var(--act-soft); color: var(--act-text); }
+.badge.info { background: var(--accent-soft); color: var(--accent); }
 .badge.neutral { background: var(--neutral-soft); color: var(--neutral-text); }
 .badge.accent { background: var(--accent-soft); color: var(--accent); }
+
+/* Score Breakdown */
+.formula-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -4px 0 12px;
+  line-height: 1.45;
+}
+.cat-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+@media (max-width: 860px) {
+  .cat-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.cat-bar-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+.cat-bar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cat-bar-pts {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.prog-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ok);
+}
+.prog-fill.warn { background: var(--warn); }
+.prog-fill.act { background: var(--act); }
+
+.breakdown-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 820px) {
+  .breakdown-cols { grid-template-columns: 1fr; }
+}
+.bd-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 11px 13px;
+}
+.bd-box h3 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.bd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.bd-row-main { min-width: 0; flex: 1; }
+.bd-row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-row-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pts-pos { color: var(--ok); font-weight: 700; white-space: nowrap; font-size: 11.5px; }
+.pts-neg { color: var(--act); font-weight: 700; white-space: nowrap; font-size: 11.5px; }
+.pts-neg.warn { color: var(--warn); }
+
+/* Meu PC full inventory */
+.pc-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .pc-grid { grid-template-columns: 1fr; }
+}
+.pc-card {
+  padding: 14px 16px;
+}
+.pc-card.full { grid-column: 1 / -1; }
+.pc-card h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kv-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 12px;
+}
+@media (max-width: 560px) {
+  .kv-list { grid-template-columns: 1fr; }
+}
+.kv {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.kv-k { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.kv-v { font-size: 12.5px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+.vol-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.vol-item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.vol-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; gap: 8px; }
+.audio-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 /* Priorities */
 .section-card {
@@ -1108,7 +1252,7 @@ footer {
         <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg>
       </div>
       <div>
-        <div class="brand-title">PC Pulse <span class="ver">v2.3</span></div>
+        <div class="brand-title">PC Pulse <span class="ver">v2.4</span></div>
         <div class="brand-sub">Diagnóstico de hardware, sistema, rede e FPS</div>
       </div>
     </div>
@@ -1145,8 +1289,11 @@ footer {
     <button type="button" class="tab-btn active" role="tab" id="tab-btn-overview" aria-selected="true" data-tab="overview">
       Visão Geral
     </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-pc" aria-selected="false" data-tab="pc">
+      Meu PC
+    </button>
     <button type="button" class="tab-btn" role="tab" id="tab-btn-games" aria-selected="false" data-tab="games">
-      Jogos &amp; FPS <span class="tab-count num" id="tab-cnt-games">0</span>
+      Jogos &amp; Rede <span class="tab-count num" id="tab-cnt-games">0</span>
     </button>
     <button type="button" class="tab-btn" role="tab" id="tab-btn-apps" aria-selected="false" data-tab="apps">
       Apps &amp; Limpeza <span class="tab-count num" id="tab-cnt-apps">0</span>
@@ -1187,6 +1334,25 @@ footer {
         </div>
       </div>
 
+      <section class="card section-card" id="score-breakdown-box">
+        <div class="game-card-head">
+          <h2>Como sua nota foi formada</h2>
+          <span class="badge neutral num" id="bd-total-pts">-- / -- pts</span>
+        </div>
+        <p class="formula-note">Cada ajuste de <strong>software ou BIOS</strong> vale pontos pelo impacto no FPS/latência (<strong>Alto = 5 pts</strong> · <strong>Médio = 3 pts</strong> · <strong>Baixo = 1 pt</strong>). <strong>OK</strong> ganha 100%, <strong>Aviso</strong> ganha 55% e <strong>Ação</strong> ganha 0%. Limitações físicas (monitor, 1 pente de RAM, Wi-Fi) aparecem como <strong>Info</strong> e <strong>não descontam pontos</strong>.</p>
+        <div class="cat-bars" id="cat-bars"></div>
+        <div class="breakdown-cols">
+          <div class="bd-box">
+            <h3><span>Onde você acertou</span><span class="badge ok num" id="bd-wins-cnt">0</span></h3>
+            <div class="bd-list" id="bd-wins"></div>
+          </div>
+          <div class="bd-box">
+            <h3><span>Onde está perdendo pontos</span><span class="badge warn num" id="bd-loss-cnt">0</span></h3>
+            <div class="bd-list" id="bd-losses"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="card section-card" id="priorities-box">
         <h2 id="prio-heading">Prioridades — O que fazer agora</h2>
         <div class="prio-list" id="prio-list"></div>
@@ -1206,7 +1372,12 @@ footer {
       <section class="accordion" id="categories-accordion" aria-label="Resultados por categoria"></section>
     </section>
 
-    <!-- TAB 2: JOGOS & FPS -->
+    <!-- TAB 2: MEU PC -->
+    <section id="panel-pc" class="hidden" role="tabpanel" aria-labelledby="tab-btn-pc">
+      <div id="pc-content"></div>
+    </section>
+
+    <!-- TAB 3: JOGOS & REDE -->
     <section id="panel-games" class="hidden" role="tabpanel" aria-labelledby="tab-btn-games">
       <div id="games-content"></div>
     </section>
@@ -1248,7 +1419,7 @@ footer {
   </main>
 
   <footer>
-    <span>PC Pulse v2.3 · Zero telemetria · 100% local</span>
+    <span>PC Pulse v2.4 · Zero telemetria · 100% local</span>
     <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <button type="button" class="link-btn" id="btn-check-update">Verificar atualizações</button>
       <span>Compartilhe o <strong>PCPulse_Setup.exe</strong> ou <strong>PCPulse.exe</strong></span>
@@ -1270,6 +1441,13 @@ footer {
         <div class="opt-desc">Abre a aba Apps &amp; Limpeza para você decidir exatamente quais programas fechar ou deixar em prioridade baixa.</div>
       </div>
       <button type="button" class="mini primary" data-fix="goto_apps">Abrir aba</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Limpar arquivos temporários (%TEMP%, sem Admin)</div>
+        <div class="opt-desc">Remove arquivos soltos e seguros da pasta temporária do Windows para liberar espaço em disco.</div>
+      </div>
+      <button type="button" class="mini" data-fix="clean_temp">Limpar</button>
     </div>
     <div class="opt-item">
       <div>
@@ -1362,6 +1540,7 @@ footer {
   const FIX_LABELS = {
     goto_apps: 'Escolher apps',
     competitive: 'Apps & Limpeza',
+    clean_temp: 'Limpar %TEMP%',
     win11: 'Otimizar Win11',
     network: 'Otimizar Rede',
     hyperv_off: 'Hyper-V OFF',
@@ -1586,6 +1765,7 @@ footer {
     });
     if (lastData) {
       document.getElementById('panel-overview').classList.toggle('hidden', tab !== 'overview');
+      document.getElementById('panel-pc').classList.toggle('hidden', tab !== 'pc');
       document.getElementById('panel-games').classList.toggle('hidden', tab !== 'games');
       document.getElementById('panel-apps').classList.toggle('hidden', tab !== 'apps');
     }
@@ -1620,8 +1800,13 @@ footer {
     const scanBtn = document.getElementById('btn-scan');
     scanBtn.disabled = true;
     scanBtn.textContent = 'Aplicando...';
-    mascotSay('Tsc... segura aqui! Confirma no Windows que eu já reanaliso tudo depois.', 'pout', true);
-    showToast('Confirme no UAC — ao terminar o PC será reanalisado automaticamente.');
+    if (action === 'clean_temp') {
+      mascotSay('Limpando essa bagunça no %TEMP%... já reanaliso tudo depois.', 'pout', true);
+      showToast('Limpando arquivos temporários — ao terminar o PC será reanalisado.');
+    } else {
+      mascotSay('Tsc... segura aqui! Confirma no Windows que eu já reanaliso tudo depois.', 'pout', true);
+      showToast('Confirme no UAC — ao terminar o PC será reanalisado automaticamente.');
+    }
     post({ cmd: 'fix', action });
   }
 
@@ -1631,6 +1816,7 @@ footer {
     scanBtn.textContent = 'Analisando...';
     document.getElementById('loading-view').classList.remove('hidden');
     document.getElementById('panel-overview').classList.add('hidden');
+    document.getElementById('panel-pc').classList.add('hidden');
     document.getElementById('panel-games').classList.add('hidden');
     document.getElementById('panel-apps').classList.add('hidden');
     startScanLines();
@@ -1640,7 +1826,7 @@ footer {
   function buildTextReport(data, markdown) {
     const lines = [];
     const b = markdown ? '**' : '';
-    lines.push(`${b}PC Pulse v2.3 — Relatório de Análise${b}`);
+    lines.push(`${b}PC Pulse v2.4 — Relatório de Análise${b}`);
     lines.push(`PC: ${data.computerName} | Data: ${data.timestamp}`);
     lines.push(`${b}Score: ${data.score}/100 (Nota ${data.grade})${b} | OK: ${data.counts.ok} | Avisos: ${data.counts.warn} | Ações: ${data.counts.action}`);
     lines.push('');
@@ -1660,7 +1846,7 @@ footer {
     const issues = [];
     for (const cat of data.categories) {
       for (const c of cat.checks) {
-        if (c.status !== 'ok') issues.push(c);
+        if (c.status === 'action' || c.status === 'warn') issues.push(c);
       }
     }
     issues.sort((a, z) => (a.status === 'action' ? 0 : 1) - (z.status === 'action' ? 0 : 1));
@@ -1706,6 +1892,53 @@ footer {
       </div>
     `).join('');
 
+    // Score breakdown
+    const bd = data.scoreBreakdown;
+    if (bd) {
+      document.getElementById('bd-total-pts').textContent = `${bd.earnedPts} / ${bd.maxPts} pts (${data.score}%)`;
+      document.getElementById('cat-bars').innerHTML = (bd.perCategory || []).map(c => {
+        const cls = c.pct >= 85 ? '' : (c.pct >= 65 ? 'warn' : 'act');
+        return `
+          <div class="cat-bar-card">
+            <div class="cat-bar-top">
+              <span>${esc(c.title)}</span>
+              <span class="cat-bar-pts num">${c.earned}/${c.max} (${c.pct}%)</span>
+            </div>
+            <div class="prog-track"><div class="prog-fill ${cls}" style="width:${Math.max(0, Math.min(100, c.pct))}%"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      const wins = bd.wins || [];
+      document.getElementById('bd-wins-cnt').textContent = `${data.counts.ok} OK`;
+      document.getElementById('bd-wins').innerHTML = wins.length > 0
+        ? wins.map(w => `
+            <div class="bd-row">
+              <div class="bd-row-main">
+                <div class="bd-row-title">${esc(w.title)}</div>
+                <div class="bd-row-sub">${esc(w.value)} · ${esc(w.category)}</div>
+              </div>
+              <span class="pts-pos num">+${w.gainedPts} pts</span>
+            </div>
+          `).join('')
+        : '<div class="bd-row-sub">Nenhum acerto pontuado ainda.</div>';
+
+      const losses = bd.deductions || [];
+      document.getElementById('bd-loss-cnt').textContent = losses.length === 0 ? '0 perdas' : `${losses.length} ponto(s)`;
+      document.getElementById('bd-losses').innerHTML = losses.length > 0
+        ? losses.map(l => `
+            <div class="bd-row">
+              <div class="bd-row-main">
+                <div class="bd-row-title">${esc(l.title)}</div>
+                <div class="bd-row-sub">${esc(l.value)} · Impacto ${esc(l.impact)}</div>
+              </div>
+              <span class="pts-neg ${l.status === 'warn' ? 'warn' : ''} num">-${l.lostPts} pts</span>
+              ${l.fixAction ? `<button type="button" class="mini" data-fix="${esc(l.fixAction)}">${esc(FIX_LABELS[l.fixAction] || 'Corrigir')}</button>` : ''}
+            </div>
+          `).join('')
+        : '<div class="game-ok-note" style="margin:0;">Nenhum ponto perdido — configurações impecáveis!</div>';
+    }
+
     const prios = [];
     for (const cat of data.categories) {
       for (const c of cat.checks) {
@@ -1740,11 +1973,12 @@ footer {
     if (!lastData) return;
     const acc = document.getElementById('categories-accordion');
     acc.innerHTML = lastData.categories.map(cat => {
-      const checks = currentFilter === 'issues' ? cat.checks.filter(c => c.status !== 'ok') : cat.checks;
+      const checks = currentFilter === 'issues' ? cat.checks.filter(c => c.status === 'action' || c.status === 'warn') : cat.checks;
       if (checks.length === 0) return '';
       const ok = cat.checks.filter(c => c.status === 'ok').length;
       const warn = cat.checks.filter(c => c.status === 'warn').length;
       const act = cat.checks.filter(c => c.status === 'action').length;
+      const info = cat.checks.filter(c => c.status === 'info').length;
       const openAttr = (act > 0 || warn > 0 || currentFilter === 'issues') ? 'open' : '';
       return `
         <details ${openAttr}>
@@ -1754,12 +1988,15 @@ footer {
               ${act ? `<span class="badge action">${act} ação</span>` : ''}
               ${warn ? `<span class="badge warn">${warn} aviso</span>` : ''}
               <span class="badge ok">${ok} ok</span>
+              ${info ? `<span class="badge info">${info} info</span>` : ''}
             </span>
           </summary>
           <div class="checks-wrap">
-            ${checks.map(c => `
+            ${checks.map(c => {
+              const lbl = c.status === 'ok' ? 'OK' : (c.status === 'warn' ? 'Aviso' : (c.status === 'info' ? 'Info' : 'Ação'));
+              return `
               <div class="check-row ${esc(c.status)}">
-                <div><span class="badge ${esc(c.status)}">${c.status === 'ok' ? 'OK' : (c.status === 'warn' ? 'Aviso' : 'Ação')}</span></div>
+                <div><span class="badge ${esc(c.status)}">${lbl}</span></div>
                 <div>
                   <div class="check-title">${esc(c.title)}</div>
                   <div class="check-detail">${esc(c.detail)}</div>
@@ -1770,7 +2007,8 @@ footer {
                   ${c.fixAction ? `<button type="button" class="mini" data-fix="${esc(c.fixAction)}">${esc(FIX_LABELS[c.fixAction] || 'Ação')}</button>` : ''}
                 </div>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         </details>
       `;
@@ -1783,6 +2021,209 @@ footer {
     const items = document.querySelectorAll('#categories-accordion > details');
     const allOpen = items.length > 0 && Array.prototype.every.call(items, d => d.open);
     btn.setAttribute('aria-expanded', String(allOpen));
+  }
+
+  // ===== Render Meu PC (Full Hardware Inventory) =====
+  function kv(k, v) {
+    return `<div class="kv"><div class="kv-k">${esc(k)}</div><div class="kv-v num">${esc(v || '-')}</div></div>`;
+  }
+
+  function renderPc(data) {
+    const sf = data.specsFull;
+    const container = document.getElementById('pc-content');
+    if (!sf) {
+      container.innerHTML = '<div class="card section-card empty">Dados completos de hardware não disponíveis.</div>';
+      return;
+    }
+    const cpu = sf.cpu || {};
+    const mb = sf.motherboard || {};
+    const ram = sf.ram || {};
+    const gpus = sf.gpus || [];
+    const mons = sf.monitors || [];
+    const disks = sf.disks || [];
+    const vols = sf.volumes || [];
+    const net = sf.network || {};
+    const sys = sf.system || {};
+
+    const l2Txt = cpu.l2Kb ? `${(cpu.l2Kb / 1024).toFixed(1)} MB` : '-';
+    const l3Txt = cpu.l3Kb ? `${(cpu.l3Kb / 1024).toFixed(0)} MB` : '-';
+
+    const ramRows = (ram.sticks || []).map(s => `
+      <tr>
+        <td class="num"><strong>${esc(s.slot || '-')}</strong></td>
+        <td>${esc(s.manufacturer || '-')}</td>
+        <td class="text-right num">${s.capacityGb} GB</td>
+        <td class="text-right num">${s.speedMhz} MHz</td>
+        <td class="text-right num">${s.voltageMv ? s.voltageMv + ' mV' : '-'}</td>
+        <td class="app-proc">${esc(s.partNumber || '-')}</td>
+      </tr>
+    `).join('');
+
+    const gpuCards = gpus.map(g => `
+      <div class="kv-list" style="margin-bottom:8px;">
+        ${kv('Modelo', g.name)}
+        ${kv('VRAM', g.vramGb ? g.vramGb + ' GB' : '-')}
+        ${kv('Driver', `${g.driverVersion} (${g.driverDate})`)}
+        ${kv('Temperatura', g.tempC !== null && g.tempC !== undefined ? g.tempC + '°C' : '-')}
+        ${kv('Clocks (GPU / VRAM)', g.clocks)}
+        ${kv('Consumo / ReBAR', `${g.power} · BAR1 ${g.rebarMb ? g.rebarMb + ' MiB' : 'N/D'} · HAGS ${g.hags ? 'ON' : 'OFF'}`)}
+      </div>
+    `).join('');
+
+    const monRows = mons.map(m => `
+      <tr>
+        <td><strong>${esc(m.name)}</strong> ${m.primary ? '<span class="badge accent" style="margin-left:5px">Principal</span>' : ''}</td>
+        <td class="text-right num">${esc(m.resolution)}</td>
+        <td class="text-right num"><strong>${m.hz} Hz</strong></td>
+      </tr>
+    `).join('');
+
+    const diskRows = disks.map(d => `
+      <tr>
+        <td><strong>${esc(d.model)}</strong></td>
+        <td><span class="badge neutral">${esc(d.bus || d.mediaType)}</span></td>
+        <td class="text-right num">${d.sizeGb} GB</td>
+        <td class="text-right num">${d.tempC ? d.tempC + '°C' : '-'}</td>
+        <td class="text-right"><span class="badge ${d.health === 'Healthy' ? 'ok' : 'action'}">${esc(d.health)}</span></td>
+      </tr>
+    `).join('');
+
+    const volBars = vols.map(v => {
+      const cls = v.usedPct >= 92 ? 'act' : (v.usedPct >= 85 ? 'warn' : '');
+      return `
+        <div class="vol-item">
+          <div class="vol-top">
+            <span>${esc(v.drive)} ${esc(v.label || '')} (${esc(v.fs)})</span>
+            <span class="num">${v.freeGb} GB livres de ${v.totalGb} GB (${v.usedPct}% usado)</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill ${cls}" style="width:${Math.min(100, v.usedPct)}%"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const audioChips = (sys.audioDevices || []).map(a => `<span class="badge neutral">${esc(a)}</span>`).join('');
+
+    container.innerHTML = `
+      <div class="pc-grid">
+        <div class="card pc-card">
+          <h2><span>Processador (CPU)</span><span class="badge info num">${cpu.cores}C / ${cpu.threads}T</span></h2>
+          <div class="kv-list">
+            ${kv('Modelo', cpu.name)}
+            ${kv('Socket', cpu.socket)}
+            ${kv('Clock Base/Máx', cpu.maxClockMhz ? cpu.maxClockMhz + ' MHz' : '-')}
+            ${kv('Cache L2 / L3', `${l2Txt} / ${l3Txt}`)}
+            ${kv('Núcleos / Threads', `${cpu.cores} núcleos · ${cpu.threads} threads`)}
+            ${kv('Virtualização BIOS', cpu.virtualization ? 'Ativada' : 'Desativada')}
+          </div>
+        </div>
+
+        <div class="card pc-card">
+          <h2><span>Placa-mãe &amp; BIOS</span><span class="badge neutral">${esc(mb.biosVersion)}</span></h2>
+          <div class="kv-list">
+            ${kv('Fabricante', mb.manufacturer)}
+            ${kv('Modelo', mb.product)}
+            ${kv('BIOS', `${mb.biosVersion} (${mb.biosDate})`)}
+            ${kv('Secure Boot', mb.secureBoot ? 'Ativo' : 'Desativado')}
+            ${kv('TPM', mb.tpm)}
+            ${kv('VBS / Hypervisor', mb.vbsStatus === 0 ? 'OFF (Modo Jogo)' : 'Ativo (Status ' + mb.vbsStatus + ')')}
+          </div>
+        </div>
+
+        <div class="card pc-card full">
+          <h2><span>Memória RAM</span><span class="badge info num">${ram.totalGb} GB ${esc(ram.type)} @ ${ram.speedMhz} MHz (${ram.usedPct}% em uso)</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Slot</th>
+                  <th>Fabricante</th>
+                  <th class="text-right">Capacidade</th>
+                  <th class="text-right">Velocidade</th>
+                  <th class="text-right">Voltagem</th>
+                  <th>Part Number</th>
+                </tr>
+              </thead>
+              <tbody>${ramRows || '<tr><td colspan="6">Nenhum pente detalhado reportado.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card pc-card full">
+          <h2><span>Placa(s) de Vídeo (GPU)</span><span class="badge neutral">${gpus.length} detectada(s)</span></h2>
+          ${gpuCards || '<div class="empty">Nenhuma GPU dedicada detectada.</div>'}
+        </div>
+
+        <div class="card pc-card">
+          <h2><span>Monitores</span><span class="badge neutral">${mons.length} tela(s)</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Monitor</th><th class="text-right">Resolução</th><th class="text-right">Taxa</th></tr></thead>
+              <tbody>${monRows || '<tr><td colspan="3">Não detectado.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card pc-card">
+          <h2><span>Rede &amp; Internet</span><span class="badge info">${esc(net.linkSpeed)}</span></h2>
+          <div class="kv-list">
+            ${kv('Adaptador', `${net.adapter} · ${net.description}`)}
+            ${kv('Driver da Placa', net.driverVersion)}
+            ${kv('IP Local (IPv4)', net.ipv4)}
+            ${kv('Gateway (Roteador)', net.gateway)}
+            ${kv('DNS IPv4', (net.dns4 || []).join(', ') || 'Automático')}
+            ${kv('Cloudflare WARP', net.warpStatus)}
+          </div>
+        </div>
+
+        <div class="card pc-card full">
+          <h2><span>Armazenamento — Discos Físicos &amp; Volumes</span><span class="badge neutral">${disks.length} disco(s)</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Disco</th><th>Interface</th><th class="text-right">Tamanho</th><th class="text-right">Temp</th><th class="text-right">Saúde</th></tr></thead>
+              <tbody>${diskRows || '<tr><td colspan="5">Nenhum disco listado.</td></tr>'}</tbody>
+            </table>
+          </div>
+          <div class="vol-list">${volBars}</div>
+        </div>
+
+        <div class="card pc-card full">
+          <h2><span>Sistema, Segurança &amp; Áudio</span><span class="badge neutral">${esc(sys.displayVersion || sys.build)}</span></h2>
+          <div class="kv-list">
+            ${kv('Windows', `${sys.os} ${sys.displayVersion ? '· ' + sys.displayVersion : ''}`)}
+            ${kv('Nome do PC / Uptime', `${sys.computerName} · ${sys.uptimeHours}h ligado`)}
+            ${kv('Antivírus', sys.antivirus)}
+            ${kv('Inicialização / %TEMP%', `${sys.startupCount} apps no boot · ${sys.tempMb} MB em %TEMP%`)}
+          </div>
+          ${audioChips ? `<div style="margin-top:10px;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);">Dispositivos de Áudio</div><div class="audio-chips">${audioChips}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  // ===== Render VALORANT Net Table =====
+  function buildValNetRows(list) {
+    if (!list || list.length === 0) {
+      return '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Clique em "Testar agora (10 pacotes)" para medir latência nos servidores do VALORANT.</td></tr>';
+    }
+    return list.map(r => {
+      const qBadge = r.quality === 'excelente' ? ['ok', 'Excelente']
+        : (r.quality === 'bom' ? ['info', 'Bom']
+        : (r.quality === 'instavel' ? ['warn', 'Instável'] : ['action', 'Sem resposta']));
+      const avgTxt = r.avgMs >= 0 ? `${r.avgMs} ms` : '-';
+      const mmTxt = r.avgMs >= 0 ? `${r.minMs} / ${r.maxMs} ms` : '-';
+      const jitTxt = r.jitterMs >= 0 ? `${r.jitterMs} ms` : '-';
+      return `
+        <tr>
+          <td><strong>${esc(r.name)}</strong><div class="app-proc">${esc(r.host)} · ${esc(r.method)} (${r.sent}x)</div></td>
+          <td>${esc(r.region)}</td>
+          <td class="text-right num"><strong>${avgTxt}</strong></td>
+          <td class="text-right num">${mmTxt}</td>
+          <td class="text-right num">${jitTxt}</td>
+          <td class="text-right num">${r.lossPct}%</td>
+          <td class="text-right"><span class="badge ${qBadge[0]}">${qBadge[1]}</span></td>
+        </tr>
+      `;
+    }).join('');
   }
 
   // ===== Render Games & FPS =====
@@ -2012,6 +2453,31 @@ footer {
           </div>
         `);
       }
+
+      parts.push(`
+        <div class="card section-card" id="val-net-card">
+          <div class="game-card-head">
+            <h2>Teste de Rede — Servidores VALORANT / Riot</h2>
+            <button type="button" class="mini primary" id="btn-test-valnet">Testar agora (10 pacotes)</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Servidor</th>
+                  <th>Região</th>
+                  <th class="text-right">Média</th>
+                  <th class="text-right">Mín / Máx</th>
+                  <th class="text-right">Jitter</th>
+                  <th class="text-right">Perda</th>
+                  <th class="text-right">Qualidade</th>
+                </tr>
+              </thead>
+              <tbody id="val-net-tbody">${buildValNetRows(data.valorantNet || [])}</tbody>
+            </table>
+          </div>
+        </div>
+      `);
     }
 
     if (showCs2) {
@@ -2268,6 +2734,7 @@ footer {
     document.getElementById('btn-apps-apply').disabled = false;
 
     renderOverview(data);
+    renderPc(data);
     renderGames(data);
     renderApps(data, false);
     switchTab(currentTab, false);
@@ -2284,7 +2751,7 @@ footer {
 
   function buildBugHeader(note) {
     const lines = [];
-    lines.push(`Versão: PC Pulse v2.3.0`);
+    lines.push(`Versão: PC Pulse v2.4.0`);
     if (note && note.trim()) {
       lines.push(`Relato do usuário: ${note.trim()}`);
     } else {
@@ -2339,7 +2806,7 @@ footer {
   });
   document.getElementById('btn-logs-discord').addEventListener('click', () => {
     const note = document.getElementById('bug-note').value;
-    const header = '**PC Pulse v2.3 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
+    const header = '**PC Pulse v2.4 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
     const footer = '\n```';
     const maxLogLen = Math.max(200, 1900 - header.length - footer.length);
     let tail = lastLogsText || '(sem logs)';
@@ -2350,6 +2817,14 @@ footer {
   });
 
   document.addEventListener('click', e => {
+    const valNetBtn = e.target.closest('#btn-test-valnet');
+    if (valNetBtn) {
+      valNetBtn.disabled = true;
+      valNetBtn.textContent = 'Testando 10 pacotes...';
+      showToast('Medindo latência e jitter nos servidores do VALORANT...');
+      post({ cmd: 'test_valorant_net' });
+      return;
+    }
     const gamePill = e.target.closest('[data-game-pill]');
     if (gamePill) {
       selectedGame = gamePill.getAttribute('data-game-pill');
@@ -2454,6 +2929,22 @@ footer {
       pre.scrollTop = pre.scrollHeight;
     } catch (err) {
       document.getElementById('logs-preview').textContent = 'Erro ao exibir logs: ' + err.message;
+    }
+  };
+  window.__onValNetResult = function (jsonStr) {
+    const btn = document.getElementById('btn-test-valnet');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Testar agora (10 pacotes)';
+    }
+    try {
+      const list = JSON.parse(jsonStr);
+      if (lastData) lastData.valorantNet = list;
+      const tb = document.getElementById('val-net-tbody');
+      if (tb) tb.innerHTML = buildValNetRows(list);
+      showToast('Teste de rede VALORANT concluído (10 pacotes por servidor).');
+    } catch (err) {
+      showToast('Erro ao ler teste de rede: ' + err.message);
     }
   };
 

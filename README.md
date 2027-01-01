@@ -4,12 +4,14 @@ Analisador e otimizador leve para PC Gaming (Windows 10/11), compilado em Rust +
 
 ## Recursos
 
-- **Diagnóstico completo (49+ verificações):** BIOS, XMP/EXPO, Dual Channel, Resizable BAR, GPU/driver, VBS/HVCI, MMCSS, Power Throttling, SSDs/TRIM, rede, portas UDP, DNS e ping/jitter.
-- **Jogos & FPS:**
+- **Diagnóstico focado em Software & BIOS (55+ verificações):** BIOS, XMP/EXPO, Resizable BAR, idade do driver de vídeo, HAGS, Otimização de Jogos em Janela, VBS/HVCI, MMCSS, Power Throttling, Modo de Jogo, Inicialização Rápida, Startup Bloat, Antivírus de terceiros, `%TEMP%`, overlays/RGB, SSDs/TRIM, rede, portas UDP e DNS. Itens físicos (monitor, 1 pente de RAM, Wi-Fi) aparecem como `Info` e não tiram pontos.
+- **Nota 100% transparente:** painel mostrando a fórmula, pontuação por categoria, onde você acertou (`+5/+3 pts`) e exatamente onde perdeu pontos (`-X,X pts`).
+- **Aba `Meu PC` (inventário completo):** CPU (socket, caches L2/L3), placa-mãe/BIOS/TPM, RAM pente por pente (slot, marca, MHz, Part Number), GPUs, monitores, discos físicos/volumes, rede e áudio.
+- **Jogos & Rede:**
+  - **Teste de Rede VALORANT / Riot:** mede ping, mín/máx, jitter e perda de pacotes em tempo real (10 pacotes) para Riot Edge BR (`glz-br-1.na.a.pvp.net`), AWS São Paulo, Riot Direct BR, NA East e EU.
   - **VALORANT:** histórico das últimas sessões (`ShooterGame*.log`) com gráfico de FPS médio/mínimo/máximo, `% ≥ 300 FPS`, GPU ms, CPU % e configs.
-  - **CS2:** resolução, modo de tela, VSync, MSAA, NVIDIA Reflex e `fps_max`.
-  - **League of Legends:** modo de tela, VSync, limite de FPS, DX9 legado e partidas recentes.
-  - **Minecraft (Java & Bedrock):** VSync, Max FPS, Render Distance, mods de performance (Sodium/Lithium/OptiFine) e `-Xmx`.
+  - **CS2**, **League of Legends** e **Minecraft (Java & Bedrock)** com dicas práticas.
+- **Ícone nativo** na barra de tarefas, Explorer e atalho opcional na **Área de Trabalho** no instalador.
 - **Apps & Limpeza dinâmica:** escolha exatamente quais processos **Manter**, **Rebaixar** ou **Fechar** com estimativa de RAM liberada.
 - **Otimizações com reanálise automática:** ao aplicar qualquer ajuste, o app aguarda a conclusão e reanalisa o PC sozinho.
 - **Tema Claro / Escuro** nativo + **Logs & Relatório de Bug** anonimizados (`<USER>`).

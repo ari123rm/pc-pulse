@@ -70,9 +70,9 @@ $isIntelHybrid = ($cpuName -match 'Intel' -and $cpuName -match '(12[0-9]{3}|13[0
 if ($isIntelHybrid -and ($threads -eq ($cores * 2)) -and ($cpuName -match '12700|12900|13600|13700|13900|14600|14700|14900')) {
     [void]$biosChecks.Add((New-Check 'cpu_cores' 'CPU & Topologia' "${cores}C / ${threads}T (E-cores OFF)" 'ok' 'Alto' "$cpuName rodando só com P-cores ativos, mantendo o Cache L3/Ring em clock alto." ''))
 } elseif ($isIntelHybrid -and ($threads -gt $cores) -and ($threads -lt ($cores * 2))) {
-    [void]$biosChecks.Add((New-Check 'cpu_cores' 'CPU & Topologia' "${cores}C / ${threads}T (Híbrida)" 'warn' 'Medio' "$cpuName está com E-cores ativos; em Intel 12ª-14ª gen isso pode reduzir o clock do Cache L3/Ring em jogos competitivos." 'Opcional: na BIOS, desativar E-cores pode render +20 a +60 FPS em jogos CPU-bound (como VALORANT/CS2).'))
+    [void]$biosChecks.Add((New-Check 'cpu_cores' 'CPU & Topologia' "${cores}C / ${threads}T (Híbrida)" 'info' 'Baixo' "$cpuName está com E-cores ativos (configuração padrão de fábrica). Não desconta pontos da nota." 'Opcional: na BIOS, desativar E-cores pode render +20 a +60 FPS em jogos competitivos CPU-bound.'))
 } else {
-    [void]$biosChecks.Add((New-Check 'cpu_cores' 'CPU & Topologia' "${cores}C / ${threads}T" 'ok' 'Alto' "$cpuName detectado." ''))
+    [void]$biosChecks.Add((New-Check 'cpu_cores' 'CPU & Topologia' "${cores}C / ${threads}T" 'info' 'Baixo' "$cpuName detectado." ''))
 }
 
 $pi = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation | Where-Object { $_.Name -eq '_Total' }
@@ -107,9 +107,9 @@ if ($sticks.Count -gt 0) {
     $makers = @($sticks | ForEach-Object { ([string]$_.Manufacturer).Trim() } | Where-Object { $_ -ne '' } | Select-Object -Unique)
 
     if ($sticks.Count -eq 1) {
-        [void]$biosChecks.Add((New-Check 'ram_channel' 'Canal de Memória (RAM)' '1 pente (Single Channel)' 'action' 'Alto' 'Rodar em Single Channel corta metade da banda de memória e derruba FPS e 1% lows.' 'Instale um 2º pente compatível em Dual Channel (slots A2+B2).'))
+        [void]$biosChecks.Add((New-Check 'ram_channel' 'Canal de Memória (RAM)' '1 pente (Single Channel)' 'info' 'Baixo' 'Limitação física de hardware (apenas 1 pente instalado) — não reduz sua nota.' 'Se algum dia for fazer upgrade, adicionar um 2º pente compatível em Dual Channel melhora 1% lows.'))
     } else {
-        [void]$biosChecks.Add((New-Check 'ram_channel' 'Canal de Memória (RAM)' "$($sticks.Count) pentes (Dual Channel)" 'ok' 'Alto' "Capacidade total: $ramTotalGB GB $ramType." ''))
+        [void]$biosChecks.Add((New-Check 'ram_channel' 'Canal de Memória (RAM)' "$($sticks.Count) pentes (Dual Channel)" 'info' 'Baixo' "Capacidade total: $ramTotalGB GB $ramType." ''))
     }
 
     if ((-not $isDdr5 -and $minClk -ge 3000) -or ($isDdr5 -and $minClk -ge 5200)) {
@@ -119,7 +119,7 @@ if ($sticks.Count -gt 0) {
     }
 
     if ($makers.Count -gt 1) {
-        [void]$biosChecks.Add((New-Check 'ram_kits' 'Compatibilidade dos Pentes' "$($makers.Count) marcas misturadas" 'warn' 'Baixo' "Fabricantes detectados: $($makers -join ', '). Kits misturados podem relaxar timings ou dificultar Gear 1." 'Se o XMP ficar estável em Gear 1 (confira Uncore Frequency no CPU-Z), pode manter.' 'open_cpuz'))
+        [void]$biosChecks.Add((New-Check 'ram_kits' 'Compatibilidade dos Pentes' "$($makers.Count) marcas misturadas" 'info' 'Baixo' "Fabricantes detectados: $($makers -join ', '). Informação de hardware — não reduz sua nota." 'Se o XMP estiver estável em Gear 1 (confira no CPU-Z), pode manter normalmente.' 'open_cpuz'))
     }
 }
 
@@ -140,6 +140,12 @@ $gpuSpecDriver = '-'
 $gpuSpecTemp = '-'
 $hasNvidia = $false
 
+$gpuRebarMb = 0
+$gpuClocksStr = '-'
+$gpuPowerStr = '-'
+$gpuTempNum = $null
+$gpuVramGb = 0
+
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     $hasNvidia = $true
     $gpuCsv = nvidia-smi --query-gpu=name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks.gr,clocks.mem,pstate --format=csv,noheader
@@ -148,15 +154,20 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         $gpuSpecName = $p[0]
         $gpuSpecDriver = $p[1]
         $gTemp = [double]$p[2]
-        $gpuSpecTemp = "$([math]::Round($gTemp,0))°C"
-        $gStatus = if ($gTemp -le 80) { 'ok' } else { 'warn' }
-        $gFix = if ($gTemp -gt 80) { 'Melhore o fluxo de ar, limpe a poeira ou ajuste a curva de fan da GPU.' } else { '' }
-        [void]$gpuChecks.Add((New-Check 'gpu_main' 'Placa de Vídeo (NVIDIA)' "$gpuSpecName · $gpuSpecTemp" $gStatus 'Alto' "Driver $($p[1]) | Uso $($p[3]) | VRAM $($p[4])/$($p[5]) | $($p[6]) | $($p[7]) / $($p[8]) ($($p[9]))." $gFix))
+        $gpuTempNum = [int][math]::Round($gTemp, 0)
+        $gpuSpecTemp = "${gpuTempNum}°C"
+        $gpuPowerStr = $p[6]
+        $gpuClocksStr = "$($p[7]) / $($p[8]) ($($p[9]))"
+        if ($p[5] -match '(\d+)') { $gpuVramGb = [math]::Round([double]$matches[1] / 1024, 1) }
+        $gStatus = if ($gTemp -le 82) { 'ok' } else { 'warn' }
+        $gFix = if ($gTemp -gt 82) { 'Melhore o fluxo de ar, limpe a poeira ou ajuste a curva de fan da GPU.' } else { '' }
+        [void]$gpuChecks.Add((New-Check 'gpu_main' 'Placa de Vídeo (NVIDIA)' "$gpuSpecName · $gpuSpecTemp" $gStatus 'Alto' "Driver $($p[1]) | Uso $($p[3]) | VRAM $($p[4])/$($p[5]) | $($p[6]) | $gpuClocksStr." $gFix))
     }
 
     $barRaw = (nvidia-smi -q | Select-String -Pattern 'BAR1 Memory Usage' -Context 0,3 | Out-String)
     if ($barRaw -match 'Total\s*:\s*(\d+)\s*MiB') {
         $barMB = [int]$matches[1]
+        $gpuRebarMb = $barMB
         if ($barMB -ge 4096) {
             [void]$gpuChecks.Add((New-Check 'gpu_rebar' 'Resizable BAR (BAR1)' "$barMB MiB (ATIVO)" 'ok' 'Medio' 'A CPU consegue acessar toda a VRAM da GPU diretamente.' ''))
         } else {
@@ -168,8 +179,33 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     if ($primaryG) {
         $gpuSpecName = [string]$primaryG.Name
         $gpuSpecDriver = [string]$primaryG.DriverVersion
+        if ($primaryG.AdapterRAM) { $gpuVramGb = [math]::Round([double]$primaryG.AdapterRAM / 1GB, 1) }
         [void]$gpuChecks.Add((New-Check 'gpu_main' 'Placa de Vídeo' $gpuSpecName 'ok' 'Alto' "Driver $gpuSpecDriver | Status: $($primaryG.Status)." ''))
     }
+}
+
+# Driver age check
+$mainGpuCim = $gpus | Where-Object { $_.Name -notmatch 'Microsoft Basic' } | Sort-Object AdapterRAM -Descending | Select-Object -First 1
+$gpuDriverDateStr = 'Desconhecida'
+if ($mainGpuCim -and $mainGpuCim.DriverDate) {
+    $gpuDriverDateStr = $mainGpuCim.DriverDate.ToString('dd/MM/yyyy')
+    $drvAge = [int][math]::Round(((Get-Date) - $mainGpuCim.DriverDate).TotalDays, 0)
+    if ($drvAge -le 180) {
+        [void]$gpuChecks.Add((New-Check 'gpu_driver_age' 'Idade do Driver de Vídeo' "$drvAge dias ($gpuDriverDateStr)" 'ok' 'Medio' 'Driver de vídeo atualizado.' ''))
+    } elseif ($drvAge -le 365) {
+        [void]$gpuChecks.Add((New-Check 'gpu_driver_age' 'Idade do Driver de Vídeo' "$drvAge dias ($gpuDriverDateStr)" 'warn' 'Medio' 'Driver com mais de 6 meses pode perder otimizações e correções em jogos novos.' 'Atualize pelo NVIDIA App / AMD Adrenalin / Intel Arc Control.'))
+    } else {
+        [void]$gpuChecks.Add((New-Check 'gpu_driver_age' 'Idade do Driver de Vídeo' "$drvAge dias ($gpuDriverDateStr)" 'action' 'Alto' 'Driver de vídeo com mais de 1 ano — alto risco de bugs e perda de FPS.' 'Baixe o driver mais recente do fabricante da sua GPU.'))
+    }
+}
+
+# Hardware-accelerated GPU scheduling (HAGS)
+$hagsVal = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -ErrorAction SilentlyContinue).HwSchMode
+$hagsOn = ($hagsVal -eq 2)
+if ($hagsOn) {
+    [void]$gpuChecks.Add((New-Check 'hags' 'Agendamento GPU (HAGS)' 'Ativado' 'ok' 'Medio' 'Hardware-Accelerated GPU Scheduling ativo (reduz overhead de CPU em jogos modernos).' ''))
+} else {
+    [void]$gpuChecks.Add((New-Check 'hags' 'Agendamento GPU (HAGS)' 'Desativado' 'warn' 'Medio' 'HAGS está desligado (recomendado em Windows 10/11 com GPUs modernas).' 'Configurações -> Tela -> Gráficos -> Configurações padrão -> ative Agendamento de GPU acelerado por hardware.'))
 }
 
 $activeDisplays = @($gpus | Where-Object { $_.CurrentRefreshRate -gt 0 })
@@ -178,12 +214,18 @@ if ($activeDisplays.Count -gt 0) {
     $d = $activeDisplays | Sort-Object CurrentRefreshRate -Descending | Select-Object -First 1
     $hz = [int]$d.CurrentRefreshRate
     $monSummary = "$($d.CurrentHorizontalResolution)x$($d.CurrentVerticalResolution) @ ${hz}Hz"
-    [void]$gpuChecks.Add((New-Check 'mon_hz' 'Taxa de Atualização Principal' $monSummary 'ok' 'Alto' "Taxa de atualização atual do monitor principal." ''))
+    [void]$gpuChecks.Add((New-Check 'mon_hz' 'Taxa de Atualização Principal' $monSummary 'info' 'Baixo' 'Informação do monitor atual — não reduz sua nota.' ''))
 }
 
-# List all connected monitors neutrally (no warning for lower or mixed refresh rates)
+# List all connected monitors neutrally (info only — zero score penalty)
 Add-Type -AssemblyName System.Windows.Forms
 $screenInfos = New-Object System.Collections.Generic.List[object]
+$wmiMonNames = @()
+try {
+    $wmiMonNames = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.UserFriendlyName) { ([System.Text.Encoding]::ASCII.GetString($_.UserFriendlyName) -replace "`0", '').Trim() } else { '' }
+    })
+} catch {}
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -208,34 +250,47 @@ public class PcPulseDisp {
     }
 }
 "@
+$scrIdx = 0
 foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
     $shz = [PcPulseDisp]::GetHz($scr.DeviceName)
+    $mName = if ($scrIdx -lt $wmiMonNames.Count -and $wmiMonNames[$scrIdx]) { $wmiMonNames[$scrIdx] } else { "Monitor $($scrIdx + 1)" }
+    $scrIdx++
     if ($shz -gt 0) {
-        [void]$screenInfos.Add([PSCustomObject]@{
-            Width   = $scr.Bounds.Width
-            Height  = $scr.Bounds.Height
-            Hz      = $shz
-            Primary = $scr.Primary
+        [void]$screenInfos.Add([ordered]@{
+            name       = $mName
+            width      = [int]$scr.Bounds.Width
+            height     = [int]$scr.Bounds.Height
+            resolution = "$($scr.Bounds.Width)x$($scr.Bounds.Height)"
+            hz         = [int]$shz
+            primary    = [bool]$scr.Primary
         })
     }
 }
 if ($screenInfos.Count -gt 1) {
-    $sortedScreens = @($screenInfos | Sort-Object Hz -Descending)
-    $hzList = ($sortedScreens | ForEach-Object { "$($_.Hz)Hz" }) -join ' + '
+    $sortedScreens = @($screenInfos | Sort-Object { $_.hz } -Descending)
+    $hzList = ($sortedScreens | ForEach-Object { "$($_.hz)Hz" }) -join ' + '
     $monDetails = ($sortedScreens | ForEach-Object {
-        $tag = if ($_.Primary) { 'Principal' } else { 'Secundário' }
-        "$($_.Width)x$($_.Height) @ $($_.Hz)Hz ($tag)"
+        $tag = if ($_.primary) { 'Principal' } else { 'Secundário' }
+        "$($_.name): $($_.width)x$($_.height) @ $($_.hz)Hz ($tag)"
     }) -join ' · '
-    [void]$gpuChecks.Add((New-Check 'mon_mixed' 'Monitores Detectados' $hzList 'ok' 'Baixo' $monDetails ''))
+    [void]$gpuChecks.Add((New-Check 'mon_mixed' 'Monitores Detectados' $hzList 'info' 'Baixo' $monDetails ''))
 }
 
-$dxGlobal = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences').DirectXUserGlobalSettings
+$dxGlobal = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings
 if ($dxGlobal -match 'AutoHDREnable=0') {
     [void]$gpuChecks.Add((New-Check 'autohdr' 'Auto HDR Global' 'Desativado' 'ok' 'Baixo' 'Evita overhead extra de HDR automático em jogos SDR.' ''))
 } elseif ($dxGlobal -match 'AutoHDREnable=1') {
     [void]$gpuChecks.Add((New-Check 'autohdr' 'Auto HDR Global' 'Ativado' 'warn' 'Baixo' 'Auto HDR global está ligado mesmo para jogos competitivos SDR.' 'Desative Auto HDR em Configurações -> Sistema -> Tela -> Gráficos.'))
 } else {
     [void]$gpuChecks.Add((New-Check 'autohdr' 'Auto HDR Global' 'Padrão' 'ok' 'Baixo' 'Não forçado globalmente.' ''))
+}
+
+if ([int]$os.BuildNumber -ge 22000) {
+    if ($dxGlobal -match 'SwapEffectUpgradeEnable=1') {
+        [void]$gpuChecks.Add((New-Check 'windowed_opt' 'Otimização Jogos em Janela' 'Ativada' 'ok' 'Baixo' 'SwapEffectUpgrade ativo no Windows 11 para menor latência em modo janela/sem bordas.' ''))
+    } else {
+        [void]$gpuChecks.Add((New-Check 'windowed_opt' 'Otimização Jogos em Janela' 'Desativada' 'warn' 'Baixo' 'No Windows 11, essa opção reduz input lag em jogos em modo janela sem bordas.' 'Configurações -> Tela -> Gráficos -> Configurações padrão -> ligue Otimizações para jogos em janela.'))
+    }
 }
 
 $gpuErrs = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm','amdwddmg','amdkmdag'; Id=14,153,4101; StartTime=(Get-Date).AddDays(-7)} -ErrorAction SilentlyContinue).Count
@@ -279,9 +334,11 @@ if ($vbsStatus -eq 0) {
 $scheme = (powercfg /getactivescheme) -join ' '
 if ($scheme -match '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c|e9a42b02-d5df-448d-aa00-03f14749eb61') {
     [void]$winChecks.Add((New-Check 'power' 'Plano de Energia' 'Alto / Máximo Desempenho' 'ok' 'Medio' 'PCIe ASPM e Suspensão Seletiva USB ficam desativados na tomada.' ''))
+} elseif ($scheme -match 'a1841308-58a2-4616-8994-129004400668') {
+    [void]$winChecks.Add((New-Check 'power' 'Plano de Energia' 'Economia de Energia' 'action' 'Alto' 'Plano Economia de Energia derruba clocks da CPU e causa stutters graves em jogos!' 'Ative Alto desempenho em Painel de Controle -> Opções de Energia (ou aba Apps & Limpeza).' 'goto_apps'))
 } else {
     $schemeLabel = if ($scheme -match '\(([^)]+)\)') { $matches[1] } else { 'Outro' }
-    [void]$winChecks.Add((New-Check 'power' 'Plano de Energia' $schemeLabel 'warn' 'Medio' 'Planos econômicos/equilibrados podem ativar PCIe ASPM e Suspensão USB, causando engasgos.' 'Ative Alto desempenho (ou use o botão Modo Competitivo).' 'competitive'))
+    [void]$winChecks.Add((New-Check 'power' 'Plano de Energia' $schemeLabel 'warn' 'Medio' 'Planos equilibrados podem ativar PCIe ASPM e Suspensão USB, causando engasgos.' 'Ative Alto desempenho na aba Apps & Limpeza.' 'goto_apps'))
 }
 
 $mmcss = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
@@ -305,9 +362,69 @@ if ($ptOff -eq 1) {
 $gameDvr = (Get-ItemProperty 'HKCU:\System\GameConfigStore').GameDVR_Enabled
 $gameMode = (Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar').AutoGameModeEnabled
 if ($gameDvr -eq 0) {
-    [void]$winChecks.Add((New-Check 'gamedvr' 'GameDVR (Captura Windows)' 'Desativado' 'ok' 'Medio' "Modo de Jogo=$($gameMode). Nenhuma captura nativa do Xbox Game Bar rodando." ''))
+    [void]$winChecks.Add((New-Check 'gamedvr' 'GameDVR (Captura Windows)' 'Desativado' 'ok' 'Medio' 'Nenhuma captura nativa do Xbox Game Bar rodando em 2º plano.' ''))
 } else {
     [void]$winChecks.Add((New-Check 'gamedvr' 'GameDVR (Captura Windows)' 'Ativado' 'warn' 'Medio' 'Captura em segundo plano do Windows pode causar quedas de FPS e input lag.' 'Desative em Configurações -> Jogos -> Capturas.'))
+}
+if ($gameMode -eq 1) {
+    [void]$winChecks.Add((New-Check 'game_mode' 'Modo de Jogo (Windows)' 'Ativado' 'ok' 'Baixo' 'Windows prioriza o jogo aberto e reduz tarefas de atualização durante a partida.' ''))
+} else {
+    [void]$winChecks.Add((New-Check 'game_mode' 'Modo de Jogo (Windows)' 'Desativado' 'warn' 'Baixo' 'Ativar o Modo de Jogo ajuda a segurar processos de fundo durante partidas.' 'Configurações -> Jogos -> Modo de Jogo = Ligado.'))
+}
+
+# Fast Startup
+$fastStart = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction SilentlyContinue).HiberbootEnabled
+if ($fastStart -eq 1) {
+    [void]$winChecks.Add((New-Check 'fast_startup' 'Inicialização Rápida' 'Ativa' 'warn' 'Baixo' 'Com ela ativa, "Desligar" hiberna o kernel em vez de reiniciar drivers de verdade.' 'Opcional: desative em Opções de Energia -> Escolher a função dos botões de energia.'))
+} else {
+    [void]$winChecks.Add((New-Check 'fast_startup' 'Inicialização Rápida' 'Desativada' 'ok' 'Baixo' 'Desligar faz ciclo limpo de kernel e drivers.' ''))
+}
+
+# Pending Windows Reboot
+$rebootPending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+if ($rebootPending) {
+    [void]$winChecks.Add((New-Check 'win_reboot_pending' 'Reinício Pendente (Update)' 'Pendente' 'warn' 'Medio' 'Windows Update aguardando reinício pode segurar CPU/serviços em 2º plano.' 'Reinicie o PC quando terminar de jogar para concluir as atualizações.'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_reboot_pending' 'Reinício Pendente (Update)' 'Nenhum' 'ok' 'Baixo' 'Sem atualizações travadas aguardando reinício.' ''))
+}
+
+# Startup bloat count
+$startupNames = New-Object System.Collections.Generic.List[string]
+foreach ($rp in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')) {
+    if (Test-Path $rp) {
+        $props = (Get-ItemProperty $rp -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' }
+        foreach ($pr in $props) { [void]$startupNames.Add([string]$pr.Name) }
+    }
+}
+foreach ($sf in @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup","$env:PROGRAMDATA\Microsoft\Windows\Start Menu\Programs\Startup")) {
+    if (Test-Path $sf) {
+        foreach ($f in (Get-ChildItem $sf -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' })) {
+            [void]$startupNames.Add($f.BaseName)
+        }
+    }
+}
+$startupUnique = @($startupNames | Select-Object -Unique)
+$startupCount = $startupUnique.Count
+$startupPreview = ($startupUnique | Select-Object -First 8) -join ', '
+if ($startupCount -le 8) {
+    [void]$winChecks.Add((New-Check 'startup_bloat' 'Programas na Inicialização' "$startupCount itens" 'ok' 'Medio' "Lista enxuta: $startupPreview." ''))
+} elseif ($startupCount -le 14) {
+    [void]$winChecks.Add((New-Check 'startup_bloat' 'Programas na Inicialização' "$startupCount itens" 'warn' 'Medio' "Principais: $startupPreview." 'Desative o que não usa no Gerenciador de Tarefas -> Aplicativos de inicialização.'))
+} else {
+    [void]$winChecks.Add((New-Check 'startup_bloat' 'Programas na Inicialização' "$startupCount itens" 'action' 'Medio' "Muitos apps iniciando com o Windows: $startupPreview." 'Revise e desative itens desnecessários no Gerenciador de Tarefas -> Inicialização.'))
+}
+
+# Third-party Antivirus check
+$avList = @()
+try {
+    $avList = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object -ExpandProperty displayName | Select-Object -Unique)
+} catch {}
+$avDisplay = if ($avList.Count -gt 0) { $avList -join ', ' } else { 'Windows Defender' }
+$heavyAv = @($avList | Where-Object { $_ -match 'McAfee|Avast|AVG|Norton|Kaspersky|Bitdefender|TotalAV|Avira' })
+if ($heavyAv.Count -gt 0) {
+    [void]$winChecks.Add((New-Check 'antivirus_3p' 'Antivírus Ativo' ($heavyAv -join ', ') 'warn' 'Medio' 'Antivírus pesados de terceiros costumam gerar micro-stutters e alto uso de CPU/disco em jogos.' 'Considere usar apenas o Windows Defender nativo ou adicionar a pasta dos jogos nas exclusões.'))
+} else {
+    [void]$winChecks.Add((New-Check 'antivirus_3p' 'Antivírus Ativo' $avDisplay 'ok' 'Medio' 'Proteção leve e integrada ao Windows.' ''))
 }
 
 $xboxSvc = Get-CimInstance Win32_Service -Filter "Name='XboxService'"
@@ -370,6 +487,25 @@ if ($pf) {
     [void]$stoChecks.Add((New-Check 'pagefile' 'Arquivo de Paginação' $pf.Name 'ok' 'Baixo' "Alocado: $($pf.AllocatedBaseSize) MB | Uso atual: $($pf.CurrentUsage) MB." ''))
 }
 
+# Temp folder size check
+$tempBytes = 0L
+try {
+    $tempFiles = @(Get-ChildItem -LiteralPath $env:TEMP -File -ErrorAction SilentlyContinue)
+    foreach ($tf in $tempFiles) { $tempBytes += $tf.Length }
+    $tempDirs = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -ErrorAction SilentlyContinue | Select-Object -First 60)
+    foreach ($td in $tempDirs) {
+        foreach ($tf in (Get-ChildItem -LiteralPath $td.FullName -File -ErrorAction SilentlyContinue)) {
+            $tempBytes += $tf.Length
+        }
+    }
+} catch {}
+$tempMb = [int][math]::Round($tempBytes / 1MB, 0)
+if ($tempMb -ge 2048) {
+    [void]$stoChecks.Add((New-Check 'temp_size' 'Arquivos Temporários (%TEMP%)' "$tempMb MB" 'warn' 'Baixo' 'Pasta temporária acumulou bastante lixo (> 2 GB).' 'Clique em Limpar %TEMP% (sem Admin).' 'clean_temp'))
+} else {
+    [void]$stoChecks.Add((New-Check 'temp_size' 'Arquivos Temporários (%TEMP%)' "$tempMb MB" 'ok' 'Baixo' 'Tamanho saudável de arquivos temporários.' ''))
+}
+
 [void]$categories.Add([ordered]@{ id='storage'; title='Armazenamento & SSDs'; icon='disk'; checks=$stoChecks })
 
 # ==========================================================
@@ -383,11 +519,11 @@ if ($activeNet) {
     $isWifi = ($activeNet.MediaType -match '802\.11' -or $activeNet.Name -match 'Wi-Fi|Wireless')
     $netSummary = if ($isWifi) { "Wi-Fi ($($activeNet.LinkSpeed))" } else { "Cabo ($($activeNet.LinkSpeed))" }
     if ($isWifi) {
-        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'warn' 'Alto' "$($activeNet.InterfaceDescription) - Wi-Fi sofre mais jitter em jogos competitivos." 'Se possível, conecte via cabo Ethernet Cat5e/Cat6 direto no roteador.'))
+        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'info' 'Baixo' "$($activeNet.InterfaceDescription) — informação física de rede, não reduz sua nota." 'Dica opcional: cabo Ethernet Cat5e/Cat6 costuma reduzir jitter em jogos competitivos.'))
     } elseif ($activeNet.LinkSpeed -match '^100 ') {
-        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'warn' 'Medio' "$($activeNet.InterfaceDescription) limitado em 100 Mbps." 'Teste outro cabo Cat5e/Cat6 ou porta Gigabit no roteador.'))
+        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'info' 'Baixo' "$($activeNet.InterfaceDescription) em 100 Mbps — informação física, não reduz sua nota." 'Dica opcional: teste outro cabo Cat5e/Cat6 ou porta Gigabit no roteador.'))
     } else {
-        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'ok' 'Alto' "$($activeNet.InterfaceDescription)." ''))
+        [void]$netChecks.Add((New-Check 'net_type' 'Tipo de Conexão' $netSummary 'info' 'Baixo' "$($activeNet.InterfaceDescription)." ''))
     }
 }
 
@@ -470,29 +606,106 @@ if ($whea17 -eq 0) {
     [void]$netChecks.Add((New-Check 'whea17' 'Erros PCIe WHEA-17 (48h)' "$whea17 evento(s)" 'warn' 'Medio' 'Erro de hardware PCIe corrigido (comum com driver Realtek antigo).' 'Atualize driver da placa de rede/chipset e BIOS.'))
 }
 
-$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.NextHop -ne '0.0.0.0' } | Select-Object -First 1).NextHop
-$pingTargets = @()
-if ($gw) { $pingTargets += [PSCustomObject]@{ Id='ping_gw'; Label="Ping Roteador ($gw)"; Host=$gw } }
-$pingTargets += [PSCustomObject]@{ Id='ping_cf'; Label='Ping Cloudflare (1.1.1.1)'; Host='1.1.1.1' }
-$pingTargets += [PSCustomObject]@{ Id='ping_gg'; Label='Ping Google (8.8.8.8)'; Host='8.8.8.8' }
-foreach ($t in $pingTargets) {
-    $times = @()
+function Measure-HostLatency([string]$targetHost, [string]$label, [string]$region, [int]$count = 3) {
+    $times = New-Object System.Collections.Generic.List[double]
     $lost = 0
-    1..3 | ForEach-Object {
-        $r = Test-Connection -ComputerName $t.Host -Count 1 -ErrorAction SilentlyContinue
-        if ($r) { $times += [double]$r.ResponseTime } else { $lost++ }
+    $method = 'ICMP'
+    $pingObj = New-Object System.Net.NetworkInformation.Ping
+    for ($i = 0; $i -lt $count; $i++) {
+        try {
+            $reply = $pingObj.Send($targetHost, 1200)
+            if ($reply -and $reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
+                [void]$times.Add([double]$reply.RoundtripTime)
+            } else {
+                $lost++
+            }
+        } catch {
+            $lost++
+        }
+    }
+    $pingObj.Dispose()
+    # Fallback to TCP 443 if ICMP was blocked
+    if ($times.Count -eq 0 -and $targetHost -match '[a-zA-Z]') {
+        $method = 'TCP'
+        $lost = 0
+        for ($i = 0; $i -lt $count; $i++) {
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            try {
+                $tc = New-Object System.Net.Sockets.TcpClient
+                $ar = $tc.BeginConnect($targetHost, 443, $null, $null)
+                if ($ar.AsyncWaitHandle.WaitOne(1200, $false) -and $tc.Connected) {
+                    $sw.Stop()
+                    [void]$times.Add([double]$sw.ElapsedMilliseconds)
+                } else {
+                    $lost++
+                }
+                $tc.Close()
+            } catch {
+                $lost++
+            }
+        }
     }
     if ($times.Count -gt 0) {
         $avg = [math]::Round(($times | Measure-Object -Average).Average, 1)
-        $min = ($times | Measure-Object -Minimum).Minimum
-        $max = ($times | Measure-Object -Maximum).Maximum
+        $min = [math]::Round(($times | Measure-Object -Minimum).Minimum, 1)
+        $max = [math]::Round(($times | Measure-Object -Maximum).Maximum, 1)
         $jit = [math]::Round($max - $min, 1)
-        $st = if ($lost -eq 0 -and $jit -le 12 -and $avg -le 60) { 'ok' } else { 'warn' }
-        $fx = if ($st -ne 'ok') { 'Verifique uploads em paralelo, faça o teste de Bufferbloat ou contate o provedor.' } else { '' }
-        $fa = if ($st -ne 'ok') { 'open_bufferbloat' } else { '' }
-        [void]$netChecks.Add((New-Check $t.Id $t.Label "${avg} ms · jitter ${jit} ms" $st 'Alto' "Perda: $lost/3 pacotes (Min ${min}ms / Max ${max}ms)." $fx $fa))
-    } else {
-        [void]$netChecks.Add((New-Check $t.Id $t.Label '100% perda' 'action' 'Alto' 'Nenhuma resposta de ping.' 'Verifique cabo, roteador ou firewall.'))
+        $lossPct = [math]::Round(($lost / $count) * 100, 0)
+        $quality = if ($lossPct -eq 0 -and $avg -le 35 -and $jit -le 10) { 'excelente' } elseif ($lossPct -le 10 -and $avg -le 75 -and $jit -le 20) { 'bom' } else { 'instavel' }
+        return [ordered]@{
+            name     = $label
+            host     = $targetHost
+            region   = $region
+            avgMs    = $avg
+            minMs    = $min
+            maxMs    = $max
+            jitterMs = $jit
+            lossPct  = [int]$lossPct
+            sent     = $count
+            quality  = $quality
+            method   = $method
+        }
+    }
+    return [ordered]@{
+        name     = $label
+        host     = $targetHost
+        region   = $region
+        avgMs    = -1
+        minMs    = -1
+        maxMs    = -1
+        jitterMs = -1
+        lossPct  = 100
+        sent     = $count
+        quality  = 'offline'
+        method   = $method
+    }
+}
+
+$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object { $_.NextHop -ne '0.0.0.0' } | Select-Object -First 1).NextHop
+$valorantNet = New-Object System.Collections.Generic.List[object]
+
+$baseTargets = @()
+if ($gw) { $baseTargets += @{ Id='ping_gw'; Label="Roteador ($gw)"; Host=$gw; Region='Rede Local'; AddCheck=$true } }
+$baseTargets += @{ Id='ping_cf'; Label='Cloudflare (1.1.1.1)'; Host='1.1.1.1'; Region='DNS'; AddCheck=$true }
+$baseTargets += @{ Id='ping_val_br'; Label='VALORANT BR — Riot Edge'; Host='glz-br-1.na.a.pvp.net'; Region='Brasil (Riot)'; AddCheck=$true }
+$baseTargets += @{ Id='ping_val_sp'; Label='VALORANT BR — AWS São Paulo'; Host='dynamodb.sa-east-1.amazonaws.com'; Region='São Paulo'; AddCheck=$true }
+$baseTargets += @{ Id='ping_riot_br'; Label='Riot Direct BR'; Host='br.api.riotgames.com'; Region='Brasil (API)'; AddCheck=$false }
+$baseTargets += @{ Id='ping_val_na'; Label='VALORANT NA East'; Host='dynamodb.us-east-1.amazonaws.com'; Region='Virginia'; AddCheck=$false }
+$baseTargets += @{ Id='ping_val_eu'; Label='VALORANT EU Central'; Host='dynamodb.eu-central-1.amazonaws.com'; Region='Frankfurt'; AddCheck=$false }
+
+foreach ($t in $baseTargets) {
+    $res = Measure-HostLatency $t.Host $t.Label $t.Region 3
+    [void]$valorantNet.Add($res)
+    if ($t.AddCheck) {
+        if ($res.avgMs -ge 0) {
+            $maxOkAvg = if ($t.Id -eq 'ping_val_sp') { 85 } else { 60 }
+            $st = if ($res.lossPct -eq 0 -and $res.jitterMs -le 15 -and $res.avgMs -le $maxOkAvg) { 'ok' } else { 'warn' }
+            $fx = if ($st -ne 'ok') { 'Verifique uploads em paralelo, desconecte VPN/WARP ou teste Bufferbloat.' } else { '' }
+            $fa = if ($st -ne 'ok') { 'open_bufferbloat' } else { '' }
+            [void]$netChecks.Add((New-Check $t.Id "Ping $($t.Label)" "$($res.avgMs) ms · jitter $($res.jitterMs) ms" $st 'Alto' "Perda: $($res.lossPct)% (Min $($res.minMs)ms / Max $($res.maxMs)ms · $($res.method))." $fx $fa))
+        } else {
+            [void]$netChecks.Add((New-Check $t.Id "Ping $($t.Label)" 'Sem resposta' 'warn' 'Medio' 'Não respondeu a ICMP nem TCP 443.' 'Verifique conexão, firewall ou VPN/WARP.' 'open_bufferbloat'))
+        }
     }
 }
 
@@ -509,6 +722,15 @@ if ($recorders.Count -gt 0) {
     [void]$appChecks.Add((New-Check 'recorders' 'Gravadores de Vídeo Ativos' $recNames 'action' 'Alto' 'Gravação/clipes automáticos ativos consomem CPU, GPU e disco durante as partidas.' 'Desative Highlights/Gravação automática no app (ex.: Valorant Tracker / Outplayed / OBS).'))
 } else {
     [void]$appChecks.Add((New-Check 'recorders' 'Gravadores de Vídeo Ativos' 'Nenhum ativo' 'ok' 'Alto' 'Zero captura de vídeo pesando em 2º plano.' ''))
+}
+
+# Multiple overlays / RGB control software running simultaneously
+$rgbProcs = @(Get-Process | Where-Object { $_.Name -match '^(iCUE|ArmouryCrate|LGHUB|lghub_agent|RazerSynapse|RazerAppEngine|NZXT CAM|MSI Center|Overwolf|RTSS|Medal|NVIDIA Overlay|GeForceExperience)$' } | Select-Object -ExpandProperty Name -Unique)
+if ($rgbProcs.Count -ge 3) {
+    [void]$appChecks.Add((New-Check 'overlays_rgb' 'Overlays & Softwares RGB' "$($rgbProcs.Count) simultâneos" 'warn' 'Medio' ("Ativos: " + ($rgbProcs -join ', ') + ". Muitos hooks simultâneos podem aumentar interrupções e stutter.") 'Feche os softwares RGB/overlays que não estiver usando durante jogos competitivos.' 'goto_apps'))
+} else {
+    $rgbTxt = if ($rgbProcs.Count -gt 0) { $rgbProcs -join ', ' } else { 'Nenhum pesado' }
+    [void]$appChecks.Add((New-Check 'overlays_rgb' 'Overlays & Softwares RGB' $rgbTxt 'ok' 'Baixo' 'Sem excesso de overlays/RGB competindo pela CPU.' ''))
 }
 
 $discFile = "$env:APPDATA\discord\settings.json"
@@ -1009,21 +1231,245 @@ $detectedGames = @($detectedMap.Values | Sort-Object { $_.name } | Select-Object
 [void]$categories.Add([ordered]@{ id='apps_games'; title='Apps em 2º Plano & Jogos'; icon='gamepad'; checks=$appChecks })
 
 # ==========================================================
-# SCORE CALCULATION (WEIGHTED)
+# SCORE CALCULATION (WEIGHTED, IGNORING 'info' HARDWARE ITEMS)
 # ==========================================================
-$okCount = 0; $warnCount = 0; $actCount = 0
-$maxPts = 0; $earnedPts = 0
-foreach ($c in $allChecks) {
-    $w = switch ($c.impact) { 'Alto' { 5 } 'Medio' { 3 } default { 1 } }
-    $maxPts += $w
-    switch ($c.status) {
-        'ok'     { $okCount++;   $earnedPts += $w }
-        'warn'   { $warnCount++; $earnedPts += ($w * 0.55) }
-        'action' { $actCount++ }
+$okCount = 0; $warnCount = 0; $actCount = 0; $infoCount = 0
+$maxPts = 0.0; $earnedPts = 0.0
+$perCatList = New-Object System.Collections.Generic.List[object]
+$deductionsList = New-Object System.Collections.Generic.List[object]
+$winsList = New-Object System.Collections.Generic.List[object]
+
+foreach ($cat in $categories) {
+    $cMax = 0.0; $cEarn = 0.0
+    $cOk = 0; $cWarn = 0; $cAct = 0; $cInfo = 0
+    foreach ($c in $cat.checks) {
+        if ($c.status -eq 'info') {
+            $infoCount++
+            $cInfo++
+            continue
+        }
+        $w = switch ($c.impact) { 'Alto' { 5.0 } 'Medio' { 3.0 } default { 1.0 } }
+        $maxPts += $w
+        $cMax += $w
+        switch ($c.status) {
+            'ok' {
+                $okCount++; $cOk++
+                $earnedPts += $w; $cEarn += $w
+                [void]$winsList.Add([ordered]@{
+                    id        = $c.id
+                    title     = $c.title
+                    value     = $c.value
+                    category  = $cat.title
+                    impact    = $c.impact
+                    gainedPts = [math]::Round($w, 1)
+                })
+            }
+            'warn' {
+                $warnCount++; $cWarn++
+                $g = $w * 0.55
+                $earnedPts += $g; $cEarn += $g
+                [void]$deductionsList.Add([ordered]@{
+                    id        = $c.id
+                    title     = $c.title
+                    value     = $c.value
+                    category  = $cat.title
+                    status    = 'warn'
+                    impact    = $c.impact
+                    lostPts   = [math]::Round($w - $g, 1)
+                    maxPts    = [math]::Round($w, 1)
+                    fix       = $c.fix
+                    fixAction = $c.fixAction
+                })
+            }
+            'action' {
+                $actCount++; $cAct++
+                [void]$deductionsList.Add([ordered]@{
+                    id        = $c.id
+                    title     = $c.title
+                    value     = $c.value
+                    category  = $cat.title
+                    status    = 'action'
+                    impact    = $c.impact
+                    lostPts   = [math]::Round($w, 1)
+                    maxPts    = [math]::Round($w, 1)
+                    fix       = $c.fix
+                    fixAction = $c.fixAction
+                })
+            }
+        }
     }
+    $cPct = if ($cMax -gt 0) { [int][math]::Round(($cEarn / $cMax) * 100, 0) } else { 100 }
+    [void]$perCatList.Add([ordered]@{
+        id     = $cat.id
+        title  = $cat.title
+        earned = [math]::Round($cEarn, 1)
+        max    = [math]::Round($cMax, 1)
+        pct    = $cPct
+        ok     = $cOk
+        warn   = $cWarn
+        action = $cAct
+        info   = $cInfo
+    })
 }
+
 $score = if ($maxPts -gt 0) { [math]::Round(($earnedPts / $maxPts) * 100, 0) } else { 100 }
 $grade = if ($score -ge 92) { 'S' } elseif ($score -ge 82) { 'A' } elseif ($score -ge 70) { 'B' } elseif ($score -ge 55) { 'C' } else { 'D' }
+
+$deductionsSorted = @($deductionsList | Sort-Object { $_.lostPts } -Descending)
+$winsSorted = @($winsList | Sort-Object { $_.gainedPts } -Descending | Select-Object -First 15)
+
+# ==========================================================
+# FULL PC INVENTORY (specsFull) FOR "MEU PC" TAB
+# ==========================================================
+$ramSticksDetail = New-Object System.Collections.Generic.List[object]
+foreach ($st in $sticks) {
+    $capGb = if ($st.Capacity) { [math]::Round([double]$st.Capacity / 1GB, 0) } else { 0 }
+    [void]$ramSticksDetail.Add([ordered]@{
+        slot         = ([string]$st.DeviceLocator).Trim()
+        manufacturer = ([string]$st.Manufacturer).Trim()
+        capacityGb   = [int]$capGb
+        speedMhz     = [int]$st.ConfiguredClockSpeed
+        voltageMv    = [int]$st.ConfiguredVoltage
+        partNumber   = ([string]$st.PartNumber).Trim()
+    })
+}
+
+$gpuFullList = New-Object System.Collections.Generic.List[object]
+foreach ($gc in $gpus) {
+    if ($gc.Name -match 'Microsoft Basic') { continue }
+    $isPrimary = ($gc.Name -eq $gpuSpecName)
+    $vram = if ($isPrimary -and $gpuVramGb -gt 0) { $gpuVramGb } elseif ($gc.AdapterRAM) { [math]::Round([double]$gc.AdapterRAM / 1GB, 1) } else { 0 }
+    [void]$gpuFullList.Add([ordered]@{
+        name          = [string]$gc.Name
+        vramGb        = $vram
+        driverVersion = if ($isPrimary) { $gpuSpecDriver } else { [string]$gc.DriverVersion }
+        driverDate    = if ($gc.DriverDate) { $gc.DriverDate.ToString('dd/MM/yyyy') } else { '-' }
+        tempC         = if ($isPrimary -and $null -ne $gpuTempNum) { $gpuTempNum } else { $null }
+        clocks        = if ($isPrimary) { $gpuClocksStr } else { '-' }
+        power         = if ($isPrimary) { $gpuPowerStr } else { '-' }
+        rebarMb       = if ($isPrimary) { [int]$gpuRebarMb } else { 0 }
+        hags          = [bool]$hagsOn
+    })
+}
+
+$diskFullList = New-Object System.Collections.Generic.List[object]
+foreach ($dk in $disks) {
+    $dTemp = $null
+    try {
+        $rel = $dk | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+        if ($rel -and $rel.Temperature) { $dTemp = [int]$rel.Temperature }
+    } catch {}
+    [void]$diskFullList.Add([ordered]@{
+        model     = [string]$dk.FriendlyName
+        bus       = [string]$dk.BusType
+        mediaType = [string]$dk.MediaType
+        sizeGb    = [int][math]::Round([double]$dk.Size / 1GB, 0)
+        health    = [string]$dk.HealthStatus
+        tempC     = $dTemp
+    })
+}
+
+$volFullList = New-Object System.Collections.Generic.List[object]
+foreach ($v in $fixedVols) {
+    $tGb = [math]::Round($v.Size / 1GB, 0)
+    $fGb = [math]::Round($v.SizeRemaining / 1GB, 1)
+    $uPct = [math]::Round((($v.Size - $v.SizeRemaining) / $v.Size) * 100, 0)
+    [void]$volFullList.Add([ordered]@{
+        drive   = "$($v.DriveLetter):"
+        label   = [string]$v.FileSystemLabel
+        fs      = [string]$v.FileSystem
+        freeGb  = $fGb
+        totalGb = [int]$tGb
+        usedPct = [int]$uPct
+    })
+}
+
+$netIpv4 = ''
+$netDns4 = @()
+$netDns6 = @()
+$netDrvVer = '-'
+if ($activeNet) {
+    try {
+        $ipCfg = Get-NetIPAddress -InterfaceAlias $activeNet.Name -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^169\.254\.' } | Select-Object -First 1
+        if ($ipCfg) { $netIpv4 = [string]$ipCfg.IPAddress }
+        $netDns4 = @((Get-DnsClientServerAddress -InterfaceAlias $activeNet.Name -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
+        $netDns6 = @((Get-DnsClientServerAddress -InterfaceAlias $activeNet.Name -AddressFamily IPv6 -ErrorAction SilentlyContinue).ServerAddresses)
+        if ($activeNet.DriverVersion) { $netDrvVer = [string]$activeNet.DriverVersion }
+    } catch {}
+}
+
+$audioList = @()
+try {
+    $audioList = @(Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' } | Select-Object -ExpandProperty Name -Unique | Select-Object -First 8)
+} catch {}
+
+$osDispVer = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue).DisplayVersion
+$tpmState = 'Indisponível'
+try {
+    $tpmObj = Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue
+    if ($tpmObj) {
+        $tpmState = if ($tpmObj.IsEnabled_InitialValue) { "Ativo (v$($tpmObj.SpecVersion.Split(',')[0]))" } else { 'Desativado' }
+    }
+} catch {}
+
+$specsFull = [ordered]@{
+    cpu = [ordered]@{
+        name           = $cpuName
+        cores          = $cores
+        threads        = $threads
+        socket         = ([string]$cpu.SocketDesignation).Trim()
+        maxClockMhz    = [int]$cpu.MaxClockSpeed
+        l2Kb           = [int]$cpu.L2CacheSize
+        l3Kb           = [int]$cpu.L3CacheSize
+        virtualization = [bool]$cpu.VirtualizationFirmwareEnabled
+    }
+    motherboard = [ordered]@{
+        manufacturer = ([string]$board.Manufacturer).Trim()
+        product      = ([string]$board.Product).Trim()
+        biosVersion  = $biosVer
+        biosDate     = $biosDateStr
+        biosAgeDays  = [int]$biosAgeDays
+        secureBoot   = ($sb -eq 1)
+        tpm          = $tpmState
+        vbsStatus    = $vbsStatus
+    }
+    ram = [ordered]@{
+        totalGb   = $ramTotalGB
+        freeGb    = $ramFreeGB
+        usedPct   = [int]$ramUsedPct
+        type      = if ($sticks.Count -gt 0) { $ramType } else { 'DDR' }
+        speedMhz  = if ($sticks.Count -gt 0) { [int]$minClk } else { 0 }
+        voltageMv = if ($sticks.Count -gt 0) { [int]$volt } else { 0 }
+        slotCount = $sticks.Count
+        sticks    = $ramSticksDetail.ToArray()
+    }
+    gpus     = $gpuFullList.ToArray()
+    monitors = $screenInfos.ToArray()
+    disks    = $diskFullList.ToArray()
+    volumes  = $volFullList.ToArray()
+    network  = [ordered]@{
+        adapter       = if ($activeNet) { [string]$activeNet.Name } else { 'Offline' }
+        description   = if ($activeNet) { [string]$activeNet.InterfaceDescription } else { '-' }
+        linkSpeed     = if ($activeNet) { [string]$activeNet.LinkSpeed } else { '-' }
+        driverVersion = $netDrvVer
+        ipv4          = $netIpv4
+        gateway       = [string]$gw
+        dns4          = $netDns4
+        dns6          = $netDns6
+        warpStatus    = if ($warpInstalled) { if ($warpUp) { 'Conectado' } else { 'Desconectado' } } else { 'Não instalado' }
+    }
+    system = [ordered]@{
+        os             = $osShort
+        displayVersion = [string]$osDispVer
+        build          = [string]$os.BuildNumber
+        uptimeHours    = $uptimeH
+        computerName   = $env:COMPUTERNAME
+        antivirus      = $avDisplay
+        startupCount   = [int]$startupCount
+        tempMb         = [int]$tempMb
+        audioDevices   = $audioList
+    }
+}
 
 $scanSw.Stop()
 $scannerWarnings = New-Object System.Collections.Generic.List[string]
@@ -1043,7 +1489,7 @@ try {
 } catch {}
 
 $result = [ordered]@{
-    version      = '2.3.0'
+    version      = '2.4.0'
     timestamp    = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName = $env:COMPUTERNAME
     meta         = [ordered]@{
@@ -1058,7 +1504,15 @@ $result = [ordered]@{
         ok     = $okCount
         warn   = $warnCount
         action = $actCount
+        info   = $infoCount
         total  = $allChecks.Count
+    }
+    scoreBreakdown = [ordered]@{
+        earnedPts   = [math]::Round($earnedPts, 1)
+        maxPts      = [math]::Round($maxPts, 1)
+        perCategory = $perCatList.ToArray()
+        deductions  = $deductionsSorted
+        wins        = $winsSorted
     }
     specs = [ordered]@{
         cpu         = $cpuName
@@ -1073,6 +1527,8 @@ $result = [ordered]@{
         monitor     = $monSummary
         network     = $netSummary
     }
+    specsFull   = $specsFull
+    valorantNet = $valorantNet.ToArray()
     categories  = $categories
     runningApps = $runningApps
     games       = [ordered]@{

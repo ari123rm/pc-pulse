@@ -18,16 +18,19 @@ use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const APP_BYTES: &[u8] = include_bytes!("../target/release/PCPulse.exe");
+const ICON_RGBA: &[u8] = include_bytes!("assets/icon_64.rgba");
 
 #[derive(Debug)]
 enum SetupEvent {
-    Installed(Result<(), String>),
+    Installed(Result<String, String>),
     Uninstalled(Result<(), String>),
 }
 
 #[derive(Deserialize)]
 struct SetupMsg {
     cmd: String,
+    desktop: Option<bool>,
+    start_menu: Option<bool>,
 }
 
 fn install_dir() -> PathBuf {
@@ -56,7 +59,7 @@ fn run_ps_hidden(script: &str) -> Result<(), String> {
     }
 }
 
-fn do_install() -> Result<(), String> {
+fn do_install(create_desktop: bool, create_start: bool) -> Result<String, String> {
     let dir = install_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("Falha ao criar pasta: {e}"))?;
     let exe = dir.join("PCPulse.exe");
@@ -81,33 +84,52 @@ exit /b 0\r\n";
     let exe_esc = exe.to_string_lossy().replace('\'', "''");
     let dir_esc = dir.to_string_lossy().replace('\'', "''");
     let uninst_esc = uninst.to_string_lossy().replace('\'', "''");
+    let do_desk = if create_desktop { "$true" } else { "$false" };
+    let do_start = if create_start { "$true" } else { "$false" };
 
     let ps = format!(
         r#"
 $w = New-Object -ComObject WScript.Shell
-$desk = [Environment]::GetFolderPath('Desktop')
-$start = [Environment]::GetFolderPath('Programs')
-foreach ($target in @($desk, $start)) {{
-    $lnk = $w.CreateShortcut((Join-Path $target 'PC Pulse.lnk'))
-    $lnk.TargetPath = '{exe_esc}'
-    $lnk.WorkingDirectory = '{dir_esc}'
-    $lnk.Description = 'PC Pulse - Analisador e Otimizador Gaming'
-    $lnk.Save()
+$targets = @()
+if ({do_desk}) {{ $targets += [Environment]::GetFolderPath('Desktop') }}
+if ({do_start}) {{ $targets += [Environment]::GetFolderPath('Programs') }}
+foreach ($target in $targets) {{
+    if ($target) {{
+        $lnkPath = Join-Path $target 'PC Pulse.lnk'
+        $lnk = $w.CreateShortcut($lnkPath)
+        $lnk.TargetPath = '{exe_esc}'
+        $lnk.WorkingDirectory = '{dir_esc}'
+        $lnk.IconLocation = '{exe_esc},0'
+        $lnk.Description = 'PC Pulse - Analisador e Otimizador Gaming'
+        $lnk.Save()
+    }}
 }}
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PCPulse'
 New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg DisplayName 'PC Pulse'
-Set-ItemProperty $reg DisplayVersion '2.3.0'
+Set-ItemProperty $reg DisplayVersion '2.4.0'
 Set-ItemProperty $reg Publisher 'PC Pulse Community'
 Set-ItemProperty $reg InstallLocation '{dir_esc}'
-Set-ItemProperty $reg DisplayIcon '{exe_esc}'
+Set-ItemProperty $reg DisplayIcon '{exe_esc},0'
 Set-ItemProperty $reg UninstallString 'cmd /c "{uninst_esc}"'
 Set-ItemProperty $reg EstimatedSize -Value {size_kb} -Type DWord
 Set-ItemProperty $reg NoModify -Value 1 -Type DWord
 Set-ItemProperty $reg NoRepair -Value 1 -Type DWord
 "#
     );
-    run_ps_hidden(&ps)
+    run_ps_hidden(&ps)?;
+    let mut parts = Vec::new();
+    if create_desktop {
+        parts.push("Área de Trabalho");
+    }
+    if create_start {
+        parts.push("Menu Iniciar");
+    }
+    if parts.is_empty() {
+        Ok("Instalado com sucesso!".into())
+    } else {
+        Ok(format!("Instalado com sucesso! Atalho criado em: {}.", parts.join(" e ")))
+    }
 }
 
 fn do_uninstall() -> Result<(), String> {
@@ -128,7 +150,7 @@ fn installer_html(already: bool, size_mb: String) -> String {
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
-<title>PC Pulse v2.3 — Instalador</title>
+<title>PC Pulse v2.4 — Instalador</title>
 <style>
 :root {{
   color-scheme: light dark;
@@ -192,7 +214,7 @@ button.danger {{ background: var(--err-soft); border-color: var(--err); color: v
   <div class="top">
     <div class="logo"><svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg></div>
     <div>
-      <h1>PC Pulse v2.3</h1>
+      <h1>PC Pulse v2.4</h1>
       <div class="sub">Instalador leve · {size_mb} MB · Sem precisar de Admin</div>
     </div>
   </div>
@@ -201,9 +223,18 @@ button.danger {{ background: var(--err-soft); border-color: var(--err); color: v
     <strong>O que este instalador faz:</strong>
     <ul>
       <li>Instala em <code>%LOCALAPPDATA%\PCPulse</code> (não exige UAC)</li>
-      <li>Cria atalho <strong>PC Pulse</strong> na Área de Trabalho e Menu Iniciar</li>
-      <li>Registra em <em>Aplicativos Instalados</em> com desinstalação limpa</li>
+      <li>Registra em <em>Aplicativos Instalados</em> com ícone e desinstalação limpa</li>
     </ul>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:12.5px;">
+      <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
+        <input type="checkbox" id="chk-desk" checked>
+        Criar atalho na <strong>Área de Trabalho</strong>
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
+        <input type="checkbox" id="chk-start" checked>
+        Criar atalho no <strong>Menu Iniciar</strong>
+      </label>
+    </div>
   </div>
 
   <div id="status" class="status"></div>
@@ -227,24 +258,28 @@ if (installed) {{
   st.textContent = 'PC Pulse já está instalado neste computador.';
 }}
 
-function post(cmd) {{ window.ipc.postMessage(JSON.stringify({{ cmd }})); }}
+function post(obj) {{ window.ipc.postMessage(JSON.stringify(obj)); }}
 
 bInst.addEventListener('click', () => {{
   bInst.disabled = true; bUninst.disabled = true;
   st.className = 'status'; st.textContent = 'Instalando arquivos e criando atalhos...';
-  post('install');
+  post({{
+    cmd: 'install',
+    desktop: document.getElementById('chk-desk').checked,
+    start_menu: document.getElementById('chk-start').checked
+  }});
 }});
 bUninst.addEventListener('click', () => {{
   bInst.disabled = true; bUninst.disabled = true;
   st.className = 'status'; st.textContent = 'Removendo PC Pulse...';
-  post('uninstall');
+  post({{ cmd: 'uninstall' }});
 }});
-bOpen.addEventListener('click', () => post('launch'));
+bOpen.addEventListener('click', () => post({{ cmd: 'launch' }}));
 
 window.__onInstalled = (ok, msg) => {{
   bInst.disabled = false; bUninst.disabled = false;
   if (ok) {{
-    st.className = 'status ok'; st.textContent = 'Instalado com sucesso!';
+    st.className = 'status ok'; st.textContent = msg || 'Instalado com sucesso!';
     bInst.classList.add('hidden');
     bUninst.classList.remove('hidden');
     bOpen.classList.remove('hidden');
@@ -288,9 +323,11 @@ fn main() {
     let event_loop = EventLoopBuilder::<SetupEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
+    let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse — Instalador")
-        .with_inner_size(LogicalSize::new(520.0, 390.0))
+        .with_title("PC Pulse v2.4 — Instalador")
+        .with_window_icon(win_icon)
+        .with_inner_size(LogicalSize::new(520.0, 420.0))
         .with_resizable(false)
         .with_maximizable(false)
         .build(&event_loop)
@@ -305,8 +342,10 @@ fn main() {
             let proxy = proxy.clone();
             match msg.cmd.as_str() {
                 "install" => {
+                    let create_desk = msg.desktop.unwrap_or(true);
+                    let create_start = msg.start_menu.unwrap_or(true);
                     thread::spawn(move || {
-                        let _ = proxy.send_event(SetupEvent::Installed(do_install()));
+                        let _ = proxy.send_event(SetupEvent::Installed(do_install(create_desk, create_start)));
                     });
                 }
                 "uninstall" => {
@@ -332,8 +371,9 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => *control_flow = ControlFlow::Exit,
-            Event::UserEvent(SetupEvent::Installed(Ok(()))) => {
-                let _ = webview.evaluate_script("window.__onInstalled(true, '');");
+            Event::UserEvent(SetupEvent::Installed(Ok(msg))) => {
+                let q = serde_json::to_string(&msg).unwrap_or_else(|_| "\"Instalado!\"".into());
+                let _ = webview.evaluate_script(&format!("window.__onInstalled(true, {q});"));
             }
             Event::UserEvent(SetupEvent::Installed(Err(e))) => {
                 let q = serde_json::to_string(&e).unwrap_or_else(|_| "\"erro\"".into());

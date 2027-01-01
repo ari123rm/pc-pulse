@@ -20,12 +20,13 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.3.0";
+const APP_VERSION: &str = "2.4.0";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
 const MASCOT_NORMAL_JPG: &[u8] = include_bytes!("assets/mascot_normal.jpg");
 const MASCOT_POUT_JPG: &[u8] = include_bytes!("assets/mascot_pout.jpg");
+const ICON_RGBA: &[u8] = include_bytes!("assets/icon_64.rgba");
 
 #[repr(C)]
 struct WinSystemTime {
@@ -504,6 +505,119 @@ del /f /q \"%~f0\" >nul 2>&1\r\n",
     Ok(())
 }
 
+fn run_valorant_net_test() -> Result<String, String> {
+    let started = Instant::now();
+    log_line("INFO", "VALNET", "Iniciando teste completo de rede VALORANT (10 pacotes)...");
+    let pid = std::process::id();
+    let tmp_out = env::temp_dir().join(format!("pcpulse_valnet_{pid}.json"));
+    let _ = fs::remove_file(&tmp_out);
+    let out_esc = tmp_out.to_string_lossy().replace('\'', "''");
+    let ps = format!(
+        r#"
+$ErrorActionPreference = 'SilentlyContinue'
+function Measure-ValHost([string]$targetHost, [string]$label, [string]$region, [int]$count) {{
+    $times = New-Object System.Collections.Generic.List[double]
+    $lost = 0
+    $method = 'ICMP'
+    $pingObj = New-Object System.Net.NetworkInformation.Ping
+    for ($i = 0; $i -lt $count; $i++) {{
+        try {{
+            $reply = $pingObj.Send($targetHost, 1200)
+            if ($reply -and $reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {{
+                [void]$times.Add([double]$reply.RoundtripTime)
+            }} else {{ $lost++ }}
+        }} catch {{ $lost++ }}
+    }}
+    $pingObj.Dispose()
+    if ($times.Count -eq 0 -and $targetHost -match '[a-zA-Z]') {{
+        $method = 'TCP'
+        $lost = 0
+        for ($i = 0; $i -lt $count; $i++) {{
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            try {{
+                $tc = New-Object System.Net.Sockets.TcpClient
+                $ar = $tc.BeginConnect($targetHost, 443, $null, $null)
+                if ($ar.AsyncWaitHandle.WaitOne(1200, $false) -and $tc.Connected) {{
+                    $sw.Stop()
+                    [void]$times.Add([double]$sw.ElapsedMilliseconds)
+                }} else {{ $lost++ }}
+                $tc.Close()
+            }} catch {{ $lost++ }}
+        }}
+    }}
+    if ($times.Count -gt 0) {{
+        $avg = [math]::Round(($times | Measure-Object -Average).Average, 1)
+        $min = [math]::Round(($times | Measure-Object -Minimum).Minimum, 1)
+        $max = [math]::Round(($times | Measure-Object -Maximum).Maximum, 1)
+        $jit = [math]::Round($max - $min, 1)
+        $lossPct = [int][math]::Round(($lost / $count) * 100, 0)
+        $q = if ($lossPct -eq 0 -and $avg -le 35 -and $jit -le 10) {{ 'excelente' }} elseif ($lossPct -le 10 -and $avg -le 75 -and $jit -le 20) {{ 'bom' }} else {{ 'instavel' }}
+        return [ordered]@{{ name=$label; host=$targetHost; region=$region; avgMs=$avg; minMs=$min; maxMs=$max; jitterMs=$jit; lossPct=$lossPct; sent=$count; quality=$q; method=$method }}
+    }}
+    return [ordered]@{{ name=$label; host=$targetHost; region=$region; avgMs=-1; minMs=-1; maxMs=-1; jitterMs=-1; lossPct=100; sent=$count; quality='offline'; method=$method }}
+}}
+$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object {{ $_.NextHop -ne '0.0.0.0' }} | Select-Object -First 1).NextHop
+$list = New-Object System.Collections.Generic.List[object]
+$targets = @()
+if ($gw) {{ $targets += @{{ Label="Roteador ($gw)"; Host=$gw; Region='Rede Local' }} }}
+$targets += @{{ Label='Cloudflare (1.1.1.1)'; Host='1.1.1.1'; Region='DNS' }}
+$targets += @{{ Label='VALORANT BR — Riot Edge'; Host='glz-br-1.na.a.pvp.net'; Region='Brasil (Riot)' }}
+$targets += @{{ Label='VALORANT BR — AWS São Paulo'; Host='dynamodb.sa-east-1.amazonaws.com'; Region='São Paulo' }}
+$targets += @{{ Label='Riot Direct BR'; Host='br.api.riotgames.com'; Region='Brasil (API)' }}
+$targets += @{{ Label='VALORANT NA East'; Host='dynamodb.us-east-1.amazonaws.com'; Region='Virginia' }}
+$targets += @{{ Label='VALORANT EU Central'; Host='dynamodb.eu-central-1.amazonaws.com'; Region='Frankfurt' }}
+foreach ($t in $targets) {{
+    [void]$list.Add((Measure-ValHost $t.Host $t.Label $t.Region 10))
+}}
+$json = $list.ToArray() | ConvertTo-Json -Depth 4 -Compress
+[System.IO.File]::WriteAllText('{out_esc}', $json, [System.Text.UTF8Encoding]::new($false))
+"#
+    );
+    let encoded = encode_utf16le_b64(&ps);
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("Falha ao executar teste de rede: {e}"))?;
+    if !status.success() {
+        let _ = fs::remove_file(&tmp_out);
+        return Err("Teste de rede VALORANT falhou.".into());
+    }
+    let raw = fs::read_to_string(&tmp_out).map_err(|e| format!("Falha ao ler resultado de rede: {e}"))?;
+    let _ = fs::remove_file(&tmp_out);
+    log_line("INFO", "VALNET", &format!("Teste completo OK em {} ms", started.elapsed().as_millis()));
+    Ok(raw.trim().trim_start_matches('\u{FEFF}').to_string())
+}
+
+fn run_clean_temp() -> String {
+    log_line("INFO", "TEMP", "Limpando arquivos temporários (%TEMP%)...");
+    let temp = env::temp_dir();
+    let mut removed_files = 0u64;
+    let mut freed_bytes = 0u64;
+    if let Ok(entries) = fs::read_dir(&temp) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            if name.starts_with("pcpulse") || name.starts_with("pc_pulse") {
+                continue;
+            }
+            if path.is_file() {
+                if let Ok(meta) = fs::metadata(&path) {
+                    let sz = meta.len();
+                    if fs::remove_file(&path).is_ok() {
+                        removed_files += 1;
+                        freed_bytes += sz;
+                    }
+                }
+            }
+        }
+    }
+    let freed_mb = freed_bytes as f64 / (1024.0 * 1024.0);
+    let msg = format!("Limpeza concluída: {removed_files} arquivo(s) removido(s) ({freed_mb:.1} MB liberados).");
+    log_line("INFO", "TEMP", &msg);
+    msg
+}
+
 #[derive(Debug)]
 enum UserEvent {
     ScanDone(Result<String, String>),
@@ -511,6 +625,7 @@ enum UserEvent {
     AppsApplied(String),
     FixDone(String),
     LogsLoaded(String),
+    ValNetResult(String),
     UpdateResult(String),
     UpdateError(String),
     UpdateReadyToRestart,
@@ -884,6 +999,7 @@ fn launch_elevated_bat(name: &str, content: &str) -> Result<String, String> {
 fn handle_fix(action: &str) -> Result<String, String> {
     match action {
         "competitive" => Ok(run_competitive_mode()),
+        "clean_temp" => Ok(run_clean_temp()),
         "win11" => launch_elevated_bat(
             "win11",
             "@echo off\r\n\
@@ -969,11 +1085,11 @@ fn main() {
     init_logger();
     let args: Vec<String> = env::args().collect();
     if args.iter().any(|a| a == "--self-test") {
-        let semver_ok = is_newer_version("v2.4.0", APP_VERSION)
+        let semver_ok = is_newer_version("v2.5.0", APP_VERSION)
             && !is_newer_version(APP_VERSION, APP_VERSION)
-            && !is_newer_version("2.2.9", APP_VERSION)
+            && !is_newer_version("2.3.9", APP_VERSION)
             && is_newer_version("v3.0.0", APP_VERSION)
-            && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.4.0/PCPulse.exe"))
+            && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.5.0/PCPulse.exe"))
             && !allowed_release_url("https://evil.example/PCPulse.exe");
         if !semver_ok {
             eprintln!("SELF_TEST_FAIL: OTA semver/url validation failed");
@@ -1030,6 +1146,27 @@ fn main() {
                 let cs2_installed = v["games"]["cs2"]["installed"].as_bool().unwrap_or(false);
                 let lol_installed = v["games"]["lol"]["installed"].as_bool().unwrap_or(false);
                 let mc_installed = v["games"]["minecraft"]["installed"].as_bool().unwrap_or(false);
+                let score_breakdown_ok = v["scoreBreakdown"]["perCategory"].as_array().map(|a| !a.is_empty()).unwrap_or(false)
+                    && v["scoreBreakdown"]["deductions"].is_array();
+                let specs_full_ok = v["specsFull"]["ram"]["sticks"].as_array().map(|a| !a.is_empty()).unwrap_or(false)
+                    && v["specsFull"]["gpus"].as_array().map(|a| !a.is_empty()).unwrap_or(false);
+                let val_net_count = v["valorantNet"].as_array().map(|a| a.len()).unwrap_or(0);
+                let mut physical_info_ok = true;
+                if let Some(cats) = v["categories"].as_array() {
+                    for cat in cats {
+                        if let Some(checks) = cat["checks"].as_array() {
+                            for c in checks {
+                                let id = c["id"].as_str().unwrap_or("");
+                                let st = c["status"].as_str().unwrap_or("");
+                                if matches!(id, "ram_channel" | "ram_kits" | "mon_hz" | "mon_mixed" | "net_type") && (st == "warn" || st == "action") {
+                                    physical_info_ok = false;
+                                }
+                            }
+                        }
+                    }
+                }
+                println!("info_count={}", v["counts"]["info"]);
+                println!("score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok}");
                 println!("val_sessions={val_sessions} detected_games={detected_games} running_apps={running_apps}");
                 println!("cs2_installed={cs2_installed} lol_installed={lol_installed} mc_installed={mc_installed}");
                 println!("semver_ok={semver_ok} github_repo={GITHUB_REPO}");
@@ -1050,10 +1187,12 @@ fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
+    let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.3 — Analisador Gaming")
-        .with_inner_size(LogicalSize::new(1180.0, 780.0))
-        .with_min_inner_size(LogicalSize::new(880.0, 600.0))
+        .with_title("PC Pulse v2.4 — Analisador Gaming")
+        .with_window_icon(win_icon)
+        .with_inner_size(LogicalSize::new(1220.0, 800.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 620.0))
         .build(&event_loop)
         .expect("Falha ao criar janela");
 
@@ -1160,6 +1299,19 @@ fn main() {
                         let _ = proxy.send_event(UserEvent::Toast(format!("Erro ao abrir pasta de logs: {e}")));
                     }
                 }
+                "test_valorant_net" => {
+                    thread::spawn(move || {
+                        match run_valorant_net_test() {
+                            Ok(json) => {
+                                let _ = proxy.send_event(UserEvent::ValNetResult(json));
+                            }
+                            Err(e) => {
+                                log_line("ERROR", "VALNET", &e);
+                                let _ = proxy.send_event(UserEvent::Toast(e));
+                            }
+                        }
+                    });
+                }
                 "check_update" => {
                     let manual = msg.manual.unwrap_or(false);
                     thread::spawn(move || {
@@ -1218,6 +1370,9 @@ fn main() {
             }
             Event::UserEvent(UserEvent::LogsLoaded(json)) => {
                 let _ = webview.evaluate_script(&js_call("__onLogsLoaded", &json));
+            }
+            Event::UserEvent(UserEvent::ValNetResult(json)) => {
+                let _ = webview.evaluate_script(&js_call("__onValNetResult", &json));
             }
             Event::UserEvent(UserEvent::UpdateResult(json)) => {
                 let _ = webview.evaluate_script(&js_call("__onUpdateResult", &json));
