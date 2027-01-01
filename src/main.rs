@@ -20,7 +20,7 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.4.1";
+const APP_VERSION: &str = "2.4.2";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
@@ -254,33 +254,55 @@ fn sanitize_version_tag(v: &str) -> String {
 }
 
 fn check_for_update(manual: bool) -> serde_json::Value {
-    log_line("INFO", "UPDATE", &format!("Verificando atualizações em {GITHUB_REPO} (manual={manual})..."));
+    log_line("INFO", "UPDATE", &format!("Verificando atualizações em {GITHUB_REPO} (manual={manual}, via=redirect)..."));
     let pid = std::process::id();
     let tmp_out = env::temp_dir().join(format!("pcpulse_upd_chk_{pid}.json"));
     let _ = fs::remove_file(&tmp_out);
     let out_esc = tmp_out.to_string_lossy().replace('\'', "''");
-    let api_url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
+    let latest_url = format!("https://github.com/{GITHUB_REPO}/releases/latest");
     let ps = format!(
         r#"
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$headers = @{{ 'User-Agent' = 'PCPulse/{APP_VERSION}'; 'Accept' = 'application/vnd.github+json' }}
 try {{
-    $r = Invoke-RestMethod -Uri '{api_url}' -Headers $headers -TimeoutSec 8
-    $json = $r | ConvertTo-Json -Depth 6 -Compress
-    [System.IO.File]::WriteAllText('{out_esc}', $json, [System.Text.UTF8Encoding]::new($false))
-}} catch {{
-    $code = 0
-    if ($_.Exception.Response) {{
-        try {{ $code = [int]$_.Exception.Response.StatusCode }} catch {{}}
+    $req = [System.Net.HttpWebRequest]::Create('{latest_url}')
+    $req.Method = 'HEAD'
+    $req.AllowAutoRedirect = $false
+    $req.Timeout = 8000
+    $req.UserAgent = 'PCPulse/{APP_VERSION}'
+    $resp = $req.GetResponse()
+    $loc = [string]$resp.Headers['Location']
+    $resp.Close()
+    if ($loc -match '/releases/tag/([^/?#]+)') {{
+        $tag = $matches[1]
+        $obj = [ordered]@{{ __status = 'ok'; tag_name = $tag; html_url = "https://github.com/{GITHUB_REPO}/releases/tag/$tag"; body = '' }}
+        [System.IO.File]::WriteAllText('{out_esc}', ($obj | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
+    }} else {{
+        [System.IO.File]::WriteAllText('{out_esc}', '{{"__status":"no_release"}}', [System.Text.UTF8Encoding]::new($false))
     }}
-    if ($code -eq 404) {{
+}} catch [System.Net.WebException] {{
+    $resp = $_.Exception.Response
+    if ($resp -and [int]$resp.StatusCode -ge 300 -and [int]$resp.StatusCode -lt 400) {{
+        $loc = [string]$resp.Headers['Location']
+        $resp.Close()
+        if ($loc -match '/releases/tag/([^/?#]+)') {{
+            $tag = $matches[1]
+            $obj = [ordered]@{{ __status = 'ok'; tag_name = $tag; html_url = "https://github.com/{GITHUB_REPO}/releases/tag/$tag"; body = '' }}
+            [System.IO.File]::WriteAllText('{out_esc}', ($obj | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
+            exit 0
+        }}
+    }}
+    if ($resp -and [int]$resp.StatusCode -eq 404) {{
         [System.IO.File]::WriteAllText('{out_esc}', '{{"__status":"no_release"}}', [System.Text.UTF8Encoding]::new($false))
     }} else {{
         $em = ($_.Exception.Message -replace '"', "'")
         $errObj = [ordered]@{{ __status = 'offline'; __error = $em }} | ConvertTo-Json -Compress
         [System.IO.File]::WriteAllText('{out_esc}', $errObj, [System.Text.UTF8Encoding]::new($false))
     }}
+}} catch {{
+    $em = ($_.Exception.Message -replace '"', "'")
+    $errObj = [ordered]@{{ __status = 'offline'; __error = $em }} | ConvertTo-Json -Compress
+    [System.IO.File]::WriteAllText('{out_esc}', $errObj, [System.Text.UTF8Encoding]::new($false))
 }}
 "#
     );
@@ -294,7 +316,7 @@ try {{
     let _ = fs::remove_file(&tmp_out);
 
     if status.is_err() || raw.trim().is_empty() {
-        log_line("WARN", "UPDATE", "Sem resposta ao consultar GitHub Releases.");
+        log_line("WARN", "UPDATE", "Sem resposta ao consultar redirect de releases do GitHub.");
         return serde_json::json!({
             "current": APP_VERSION,
             "hasUpdate": false,
@@ -304,7 +326,7 @@ try {{
     }
 
     let Ok(val) = serde_json::from_str::<serde_json::Value>(raw.trim().trim_start_matches('\u{FEFF}')) else {
-        log_line("WARN", "UPDATE", "Resposta JSON inválida da API do GitHub.");
+        log_line("WARN", "UPDATE", "Resposta inválida ao verificar redirect do GitHub.");
         return serde_json::json!({
             "current": APP_VERSION,
             "hasUpdate": false,
@@ -313,9 +335,10 @@ try {{
         });
     };
 
-    if let Some(st) = val["__status"].as_str() {
+    let st = val["__status"].as_str().unwrap_or("offline");
+    if st != "ok" {
         if st == "no_release" {
-            log_line("INFO", "UPDATE", "Nenhuma release publicada no GitHub ainda (404).");
+            log_line("INFO", "UPDATE", "Nenhuma release publicada no GitHub ainda.");
         } else {
             log_line("WARN", "UPDATE", &format!("Offline ou erro HTTP: {}", val["__error"].as_str().unwrap_or("?")));
         }
@@ -330,28 +353,38 @@ try {{
     let tag = val["tag_name"].as_str().unwrap_or("").trim();
     let latest_clean = tag.trim_start_matches(['v', 'V']);
     let has_update = is_newer_version(tag, APP_VERSION);
-    let release_url = val["html_url"].as_str().unwrap_or("").to_string();
-    let notes = truncate_chars(val["body"].as_str().unwrap_or("").trim(), 320);
+    let release_url = format!("https://github.com/{GITHUB_REPO}/releases/tag/{tag}");
+    let download_url = format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}/PCPulse.exe");
+    let sha_url = format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}/SHA256SUMS.txt");
 
-    let mut download_url = String::new();
-    let mut sha_url = String::new();
-    if let Some(assets) = val["assets"].as_array() {
-        for a in assets {
-            let name = a["name"].as_str().unwrap_or("");
-            let url = a["browser_download_url"].as_str().unwrap_or("");
-            if name.eq_ignore_ascii_case("PCPulse.exe") && allowed_release_url(url) {
-                download_url = url.to_string();
-            } else if name.eq_ignore_ascii_case("SHA256SUMS.txt") && allowed_release_url(url) {
-                sha_url = url.to_string();
-            }
+    // Best-effort fetch of release notes (never fails the update if api.github.com returns 403)
+    let mut notes = String::new();
+    if has_update {
+        let tmp_notes = env::temp_dir().join(format!("pcpulse_upd_notes_{pid}.txt"));
+        let _ = fs::remove_file(&tmp_notes);
+        let n_esc = tmp_notes.to_string_lossy().replace('\'', "''");
+        let notes_url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{tag}");
+        let ps_notes = format!(
+            "$ErrorActionPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; \
+             $r=Invoke-RestMethod -Uri '{notes_url}' -Headers @{{'User-Agent'='PCPulse/{APP_VERSION}'}} -TimeoutSec 3; \
+             if ($r -and $r.body) {{ [System.IO.File]::WriteAllText('{n_esc}', [string]$r.body, [System.Text.UTF8Encoding]::new($false)) }}"
+        );
+        let enc_n = encode_utf16le_b64(&ps_notes);
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc_n])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        if let Ok(nt) = fs::read_to_string(&tmp_notes) {
+            notes = truncate_chars(nt.trim(), 320);
         }
+        let _ = fs::remove_file(&tmp_notes);
     }
 
-    let valid_update = has_update && !download_url.is_empty();
+    let valid_update = has_update && allowed_release_url(&download_url);
     log_line(
         "INFO",
         "UPDATE",
-        &format!("Checagem concluída: current={APP_VERSION} latest={latest_clean} has_update={valid_update}"),
+        &format!("Checagem OK (via=redirect): current={APP_VERSION} latest={latest_clean} has_update={valid_update}"),
     );
 
     serde_json::json!({
@@ -1087,7 +1120,7 @@ fn main() {
     if args.iter().any(|a| a == "--self-test") {
         let semver_ok = is_newer_version("v2.5.0", APP_VERSION)
             && !is_newer_version(APP_VERSION, APP_VERSION)
-            && !is_newer_version("2.4.0", APP_VERSION)
+            && !is_newer_version("2.4.1", APP_VERSION)
             && is_newer_version("v3.0.0", APP_VERSION)
             && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.5.0/PCPulse.exe"))
             && !allowed_release_url("https://evil.example/PCPulse.exe");
@@ -1176,7 +1209,12 @@ fn main() {
                 println!("score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok}");
                 println!("val_sessions={val_sessions} detected_games={detected_games} running_apps={running_apps}");
                 println!("cs2_installed={cs2_installed} lol_installed={lol_installed} mc_installed={mc_installed}");
-                println!("semver_ok={semver_ok} github_repo={GITHUB_REPO}");
+                let ota_check = check_for_update(false);
+                println!(
+                    "semver_ok={semver_ok} github_repo={GITHUB_REPO} live_ota_status={} live_ota_latest={}",
+                    ota_check["status"],
+                    ota_check["latest"]
+                );
                 println!("log_path={}", log_file_path().to_string_lossy());
                 println!("CPU: {}", v["specs"]["cpu"]);
                 println!("GPU: {}", v["specs"]["gpu"]);
@@ -1196,7 +1234,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.4.1 — Analisador Gaming")
+        .with_title("PC Pulse v2.4.2 — Analisador Gaming")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(1220.0, 800.0))
         .with_min_inner_size(LogicalSize::new(900.0, 620.0))

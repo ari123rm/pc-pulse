@@ -9,7 +9,7 @@ try {
   document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
 } catch {}
 </script>
-<title>PC Pulse v2.4.1 — Analisador Gaming</title>
+<title>PC Pulse v2.4.2 — Analisador Gaming</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -1252,7 +1252,7 @@ footer {
         <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg>
       </div>
       <div>
-        <div class="brand-title">PC Pulse <span class="ver">v2.4.1</span></div>
+        <div class="brand-title">PC Pulse <span class="ver">v2.4.2</span></div>
         <div class="brand-sub">Diagnóstico de hardware, sistema, rede e FPS</div>
       </div>
     </div>
@@ -1419,7 +1419,7 @@ footer {
   </main>
 
   <footer>
-    <span>PC Pulse v2.4.1 · Zero telemetria · 100% local</span>
+    <span>PC Pulse v2.4.2 · Zero telemetria · 100% local</span>
     <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <button type="button" class="link-btn" id="btn-check-update">Verificar atualizações</button>
       <span>Compartilhe o <strong>PCPulse_Setup.exe</strong> ou <strong>PCPulse.exe</strong></span>
@@ -1826,7 +1826,7 @@ footer {
   function buildTextReport(data, markdown) {
     const lines = [];
     const b = markdown ? '**' : '';
-    lines.push(`${b}PC Pulse v2.4.1 — Relatório de Análise${b}`);
+    lines.push(`${b}PC Pulse v2.4.2 — Relatório de Análise${b}`);
     lines.push(`PC: ${data.computerName} | Data: ${data.timestamp}`);
     lines.push(`${b}Score: ${data.score}/100 (Nota ${data.grade})${b} | OK: ${data.counts.ok} | Avisos: ${data.counts.warn} | Ações: ${data.counts.action}`);
     lines.push('');
@@ -2751,7 +2751,7 @@ footer {
 
   function buildBugHeader(note) {
     const lines = [];
-    lines.push(`Versão: PC Pulse v2.4.1`);
+    lines.push(`Versão: PC Pulse v2.4.2`);
     if (note && note.trim()) {
       lines.push(`Relato do usuário: ${note.trim()}`);
     } else {
@@ -2806,7 +2806,7 @@ footer {
   });
   document.getElementById('btn-logs-discord').addEventListener('click', () => {
     const note = document.getElementById('bug-note').value;
-    const header = '**PC Pulse v2.4.1 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
+    const header = '**PC Pulse v2.4.2 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
     const footer = '\n```';
     const maxLogLen = Math.max(200, 1900 - header.length - footer.length);
     let tail = lastLogsText || '(sem logs)';
