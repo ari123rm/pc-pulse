@@ -820,15 +820,13 @@ details:not([open])::details-content { block-size: 0; }
   margin-right: 5px;
   vertical-align: middle;
 }
-.leg-bar {
+.leg-line {
   display: inline-block;
-  width: 9px;
-  height: 11px;
-  border-radius: 2px;
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--accent-2);
   margin-right: 5px;
   vertical-align: middle;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent);
 }
 .chart-wrap {
   width: 100%;
@@ -838,8 +836,21 @@ details:not([open])::details-content { block-size: 0; }
   width: 100%;
   min-width: 560px;
   height: auto;
-  max-height: 255px;
+  max-height: 265px;
   display: block;
+}
+.fps-pt-group .fps-guide {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.fps-pt-group:hover .fps-guide {
+  opacity: 1;
+}
+.fps-pt-group .fps-dot {
+  transition: r 0.14s ease;
+}
+.fps-pt-group:hover .fps-dot {
+  r: 6.5;
 }
 
 .table-wrap {
@@ -2532,77 +2543,121 @@ footer {
   }
 
   // ===== Render Games & FPS =====
+  function smoothCurvePath(pts) {
+    if (pts.length === 0) return '';
+    if (pts.length === 1) return `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    let d = `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+
   function buildFpsSvg(sessionsChrono) {
-    const w = 1040, h = 250;
-    const pad = { t: 26, r: 74, b: 36, l: 52 };
+    const w = 1040, h = 260;
+    const pad = { t: 28, r: 74, b: 36, l: 50 };
     const iw = w - pad.l - pad.r;
     const ih = h - pad.t - pad.b;
 
-    const maxVal = Math.max(400, ...sessionsChrono.map(s => s.maxFps));
-    const minVal = Math.max(0, Math.floor((Math.min(180, ...sessionsChrono.map(s => s.minFps)) - 20) / 50) * 50);
-    const yMax = Math.ceil((maxVal + 30) / 50) * 50;
-    const y = v => pad.t + ih - ((v - minVal) / (yMax - minVal)) * ih;
+    // Dynamic Y-axis scaled strictly to the user's real FPS (Médio & Mínimo)
+    const avgs = sessionsChrono.map(s => Number(s.avgFps) || 0);
+    const mins = sessionsChrono.map(s => Number(s.minFps) || 0);
+    const rawMax = Math.max(...avgs, 60);
+    const rawMin = Math.min(...mins, ...avgs);
+    const rawSpan = Math.max(40, rawMax - rawMin);
+
+    const stepCandidates = [10, 20, 25, 50, 100];
+    let step = 50;
+    for (const c of stepCandidates) {
+      if (rawSpan / c <= 5.5) { step = c; break; }
+    }
+
+    const yMin = Math.max(0, Math.floor((rawMin - step * 0.6) / step) * step);
+    const yMax = Math.ceil((rawMax + step * 0.75) / step) * step;
+    const y = v => pad.t + ih - ((v - yMin) / Math.max(1, yMax - yMin)) * ih;
+
     const n = sessionsChrono.length;
-    const edgePad = n === 1 ? iw / 2 : Math.min(54, Math.max(28, iw / (n * 2.2)));
+    const edgePad = n === 1 ? iw / 2 : Math.min(58, Math.max(32, iw / (n * 2.4)));
     const x = i => n === 1 ? pad.l + iw / 2 : pad.l + edgePad + ((iw - edgePad * 2) / (n - 1)) * i;
-    const stepBar = Math.min(34, Math.max(14, Math.floor(((iw - edgePad * 2) / Math.max(n, 1)) * 0.28)));
+    const colW = n === 1 ? 120 : (iw - edgePad * 2) / (n - 1);
 
     const gridTicks = [];
-    for (let v = minVal; v <= yMax; v += 100) gridTicks.push(v);
+    for (let v = yMin; v <= yMax; v += step) gridTicks.push(v);
 
     const gridLines = gridTicks.map(v => `
-      <line x1="${pad.l}" y1="${y(v).toFixed(1)}" x2="${w - pad.r}" y2="${y(v).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
+      <line x1="${pad.l}" y1="${y(v).toFixed(1)}" x2="${w - pad.r}" y2="${y(v).toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="${v === yMin ? '' : '2 4'}" opacity="${v === yMin ? '0.9' : '0.65'}"/>
       <text x="${pad.l - 10}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>
     `).join('');
 
-    const refLines = [240, 300].filter(v => v >= minVal && v <= yMax).map(v => {
-      const ry = y(v);
-      const col = v === 300 ? 'var(--ok)' : 'var(--warn)';
+    // Only show FPS milestone lines that actually fit inside the user's dynamic range
+    const milestones = [
+      { v: 60, col: 'var(--warn)' },
+      { v: 144, col: 'var(--warn)' },
+      { v: 240, col: 'var(--warn)' },
+      { v: 300, col: 'var(--ok)' }
+    ].filter(m => m.v > yMin + step * 0.25 && m.v < yMax - step * 0.25);
+
+    const refLines = milestones.map(m => {
+      const ry = y(m.v);
       return `
-        <line x1="${pad.l}" y1="${ry.toFixed(1)}" x2="${w - pad.r}" y2="${ry.toFixed(1)}" stroke="${col}" stroke-width="1.25" stroke-dasharray="5 4" opacity="0.75"/>
-        <text x="${w - pad.r + 8}" y="${(ry + 3.5).toFixed(1)}" text-anchor="start" font-size="10.5" font-weight="700" fill="${col}">${v} FPS</text>
+        <line x1="${pad.l}" y1="${ry.toFixed(1)}" x2="${w - pad.r}" y2="${ry.toFixed(1)}" stroke="${m.col}" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.7"/>
+        <text x="${w - pad.r + 8}" y="${(ry + 3.5).toFixed(1)}" text-anchor="start" font-size="10.5" font-weight="700" fill="${m.col}">${m.v} FPS</text>
       `;
     }).join('');
 
-    const pts = sessionsChrono.map((s, i) => [x(i), y(s.avgFps)]);
-    const polyline = pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+    const avgPts = sessionsChrono.map((s, i) => [x(i), y(s.avgFps)]);
+    const minPts = sessionsChrono.map((s, i) => [x(i), y(s.minFps)]);
+    const avgCurve = smoothCurvePath(avgPts);
+    const minCurve = smoothCurvePath(minPts);
+
     const areaPath = n > 1
-      ? `M ${pts[0][0].toFixed(1)},${(pad.t + ih).toFixed(1)} ` +
-        pts.map(([px, py]) => `L ${px.toFixed(1)},${py.toFixed(1)}`).join(' ') +
-        ` L ${pts[n - 1][0].toFixed(1)},${(pad.t + ih).toFixed(1)} Z`
+      ? `${avgCurve} L ${avgPts[n - 1][0].toFixed(1)},${(pad.t + ih).toFixed(1)} L ${avgPts[0][0].toFixed(1)},${(pad.t + ih).toFixed(1)} Z`
       : '';
 
-    const barsAndDots = sessionsChrono.map((s, i) => {
+    const pointsHtml = sessionsChrono.map((s, i) => {
       const cx = x(i);
-      const yTop = y(s.maxFps);
-      const yBot = y(s.minFps);
       const yAvg = y(s.avgFps);
+      const yMinPt = y(s.minFps);
       const shortLbl = s.shortDate.split(' ')[0];
-      const lblY = Math.max(pad.t - 6, yAvg - 11);
+      const avgLblY = Math.max(pad.t - 8, yAvg - 12);
+      const minLblY = Math.min(pad.t + ih - 4, yMinPt + 16);
+      const showMinLbl = Math.abs(yMinPt - yAvg) > 22;
       return `
-        <g>
-          <title>${esc(s.date)} · ${s.rounds} rounds&#10;Médio: ${s.avgFps} FPS | Min: ${s.minFps} | Max: ${s.maxFps}&#10;>=300 FPS: ${s.pct300}% | GPU: ${s.avgGpuMs ?? '-'} ms</title>
-          <rect x="${(cx - stepBar / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${stepBar}" height="${Math.max(4, yBot - yTop).toFixed(1)}" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.2"/>
-          <circle cx="${cx.toFixed(1)}" cy="${yAvg.toFixed(1)}" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.2"/>
-          <text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--text)">${s.avgFps}</text>
+        <g class="fps-pt-group">
+          <title>${esc(s.date)} · ${s.rounds} rounds&#10;Médio: ${s.avgFps} FPS | Mínimo: ${s.minFps} FPS | Pico: ${s.maxFps} FPS&#10;>=300 FPS: ${s.pct300}% | GPU: ${s.avgGpuMs ?? '-'} ms</title>
+          <rect x="${(cx - colW / 2).toFixed(1)}" y="${pad.t}" width="${colW.toFixed(1)}" height="${ih}" fill="transparent"/>
+          <line class="fps-guide" x1="${cx.toFixed(1)}" y1="${pad.t}" x2="${cx.toFixed(1)}" y2="${(pad.t + ih).toFixed(1)}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+          <circle cx="${cx.toFixed(1)}" cy="${yMinPt.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--accent-2)" stroke-width="2"/>
+          ${showMinLbl ? `<text x="${cx.toFixed(1)}" y="${minLblY.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--muted)">${s.minFps}</text>` : ''}
+          <circle class="fps-dot" cx="${cx.toFixed(1)}" cy="${yAvg.toFixed(1)}" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.2"/>
+          <text x="${cx.toFixed(1)}" y="${avgLblY.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--text)">${s.avgFps}</text>
           <text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(shortLbl)}</text>
         </g>
       `;
     }).join('');
 
     return `
-      <svg class="fps-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gráfico de FPS médio, mínimo e máximo por sessão">
+      <svg class="fps-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gráfico de evolução de FPS médio e mínimo por sessão">
         <defs>
           <linearGradient id="fpsAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.22"/>
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
             <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.0"/>
           </linearGradient>
         </defs>
         ${gridLines}
         ${areaPath ? `<path d="${areaPath}" fill="url(#fpsAreaGrad)"/>` : ''}
         ${refLines}
-        ${n > 1 ? `<polyline points="${polyline}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-        ${barsAndDots}
+        ${n > 1 ? `<path d="${minCurve}" fill="none" stroke="var(--accent-2)" stroke-width="1.8" stroke-dasharray="5 4" stroke-linecap="round" opacity="0.85"/>` : ''}
+        ${n > 1 ? `<path d="${avgCurve}" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" style="filter:drop-shadow(0 0 6px var(--accent-glow))"/>` : ''}
+        ${pointsHtml}
       </svg>
     `;
   }
@@ -2697,10 +2752,10 @@ footer {
             <div class="chart-head">
               <h2 style="margin:0;">Evolução de FPS — VALORANT (últimas ${sessions.length} sessões)</h2>
               <div class="chart-legend">
-                <span><span class="leg-dot" style="background:var(--accent)"></span>Média</span>
-                <span><span class="leg-bar"></span>Faixa Min–Max</span>
-                <span><span class="leg-dot" style="background:var(--warn)"></span>240 FPS</span>
-                <span><span class="leg-dot" style="background:var(--ok)"></span>300 FPS</span>
+                <span><span class="leg-dot" style="background:var(--accent)"></span>FPS Médio</span>
+                <span><span class="leg-line"></span>Mínimo (pior round)</span>
+                <span><span class="leg-dot" style="background:var(--warn)"></span>Meta 240</span>
+                <span><span class="leg-dot" style="background:var(--ok)"></span>Meta 300</span>
               </div>
             </div>
             <div class="chart-wrap">${buildFpsSvg(chrono)}</div>
