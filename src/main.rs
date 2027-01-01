@@ -20,7 +20,7 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.4.0";
+const APP_VERSION: &str = "2.4.1";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
@@ -1087,7 +1087,7 @@ fn main() {
     if args.iter().any(|a| a == "--self-test") {
         let semver_ok = is_newer_version("v2.5.0", APP_VERSION)
             && !is_newer_version(APP_VERSION, APP_VERSION)
-            && !is_newer_version("2.3.9", APP_VERSION)
+            && !is_newer_version("2.4.0", APP_VERSION)
             && is_newer_version("v3.0.0", APP_VERSION)
             && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.5.0/PCPulse.exe"))
             && !allowed_release_url("https://evil.example/PCPulse.exe");
@@ -1107,6 +1107,8 @@ fn main() {
                 let mut mon_mixed_status = String::from("none");
                 let mut dns_val = String::from("missing");
                 let mut dns_status = String::from("missing");
+                let mut tcp_errs_status = String::from("missing");
+                let mut tcp_errs_val = String::from("missing");
                 if let Some(cats) = v["categories"].as_array() {
                     for cat in cats {
                         if let Some(checks) = cat["checks"].as_array() {
@@ -1118,6 +1120,10 @@ fn main() {
                                     "dns" => {
                                         dns_val = c["value"].as_str().unwrap_or("").to_string();
                                         dns_status = c["status"].as_str().unwrap_or("").to_string();
+                                    }
+                                    "tcp_errs" => {
+                                        tcp_errs_status = c["status"].as_str().unwrap_or("").to_string();
+                                        tcp_errs_val = c["value"].as_str().unwrap_or("").to_string();
                                     }
                                     _ => {}
                                 }
@@ -1143,6 +1149,7 @@ fn main() {
                 println!("udp_ports={udp_val}");
                 println!("mon_hz_status={mon_hz_status} mon_mixed_status={mon_mixed_status}");
                 println!("dns_status={dns_status} dns_value={dns_val}");
+                println!("tcp_errs_status={tcp_errs_status} tcp_errs_value={tcp_errs_val}");
                 let cs2_installed = v["games"]["cs2"]["installed"].as_bool().unwrap_or(false);
                 let lol_installed = v["games"]["lol"]["installed"].as_bool().unwrap_or(false);
                 let mc_installed = v["games"]["minecraft"]["installed"].as_bool().unwrap_or(false);
@@ -1189,7 +1196,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.4 — Analisador Gaming")
+        .with_title("PC Pulse v2.4.1 — Analisador Gaming")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(1220.0, 800.0))
         .with_min_inner_size(LogicalSize::new(900.0, 620.0))

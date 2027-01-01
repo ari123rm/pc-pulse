@@ -592,18 +592,30 @@ if ($warpInstalled) {
     [void]$netChecks.Add((New-Check 'vpn_warp' 'Cloudflare WARP / VPN' 'Não instalado' 'ok' 'Baixo' 'Sem overhead de VPN local.' ''))
 }
 
-$since48 = (Get-Date).AddHours(-48)
-$tcpErrs = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Tcpip'; Id=4227,4266; StartTime=$since48} -ErrorAction SilentlyContinue).Count
-$whea17 = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; Id=17; StartTime=$since48} -ErrorAction SilentlyContinue).Count
-if ($tcpErrs -eq 0) {
-    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (48h)' '0 eventos' 'ok' 'Medio' 'Nenhum esgotamento de porta registrado nas últimas 48h.' ''))
+$ago12 = (Get-Date).AddHours(-12)
+$netEventStart = if ($bootTime -gt $ago12) { $bootTime } else { $ago12 }
+$tcpEvList = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Tcpip'; Id=4227,4266; StartTime=$netEventStart} -ErrorAction SilentlyContinue | Sort-Object TimeCreated -Descending)
+$whea17 = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; Id=17; StartTime=$netEventStart} -ErrorAction SilentlyContinue).Count
+
+$ev4266 = @($tcpEvList | Where-Object { $_.Id -eq 4266 })
+$ev4227 = @($tcpEvList | Where-Object { $_.Id -eq 4227 })
+$lastTcpEv = if ($tcpEvList.Count -gt 0) { $tcpEvList[0] } else { $null }
+$lastTcpStr = if ($lastTcpEv) { $lastTcpEv.TimeCreated.ToString('dd/MM HH:mm') } else { '' }
+$lastTcpAgeMin = if ($lastTcpEv) { ((Get-Date) - $lastTcpEv.TimeCreated).TotalMinutes } else { 9999 }
+
+if ($tcpEvList.Count -eq 0) {
+    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (recentes)' '0 eventos (recentes)' 'ok' 'Medio' 'Nenhum esgotamento de porta registrado desde o último boot (últimas 12h).' ''))
+} elseif ($ev4266.Count -eq 0 -and $ev4227.Count -le 2) {
+    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (recentes)' "$($ev4227.Count) TCP isolado(s)" 'ok' 'Medio' "Último em $lastTcpStr — eventos 4227 isolados (ex.: reconexão de VPN/navegador/sync) são normais e não indicam esgotamento." ''))
+} elseif ($ev4266.Count -le 2 -and $udpPorts -ge 40000 -and $lastTcpAgeMin -gt 30) {
+    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (recentes)' "Resolvido ($udpPorts portas)" 'ok' 'Medio' "Último 4266 em $lastTcpStr (antes/durante ajuste); com $udpPorts portas UDP já está protegido." ''))
 } else {
-    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (48h)' "$tcpErrs evento(s)" 'warn' 'Medio' 'Eventos recentes antes ou após expandir as portas UDP. Monitore se zeram.' 'Se continuar ocorrendo, clique em Otimizar Rede e feche apps P2P/WARP.' 'network'))
+    [void]$netChecks.Add((New-Check 'tcp_errs' 'Erros Tcpip 4266/4227 (recentes)' "$($tcpEvList.Count) evento(s) · último $lastTcpStr" 'warn' 'Medio' "Recorrência recente: $($ev4266.Count) erro(s) 4266 (UDP) e $($ev4227.Count) erro(s) 4227 (TCP) desde $($netEventStart.ToString('dd/MM HH:mm'))." 'Clique em Otimizar Rede e feche apps P2P/VPN/WARP se estiverem abrindo muitas conexões.' 'network'))
 }
 if ($whea17 -eq 0) {
-    [void]$netChecks.Add((New-Check 'whea17' 'Erros PCIe WHEA-17 (48h)' '0 eventos' 'ok' 'Medio' 'Sem erros corrigidos de barramento PCIe.' ''))
+    [void]$netChecks.Add((New-Check 'whea17' 'Erros PCIe WHEA-17 (recentes)' '0 eventos' 'ok' 'Medio' 'Sem erros corrigidos de barramento PCIe desde o último boot (últimas 12h).' ''))
 } else {
-    [void]$netChecks.Add((New-Check 'whea17' 'Erros PCIe WHEA-17 (48h)' "$whea17 evento(s)" 'warn' 'Medio' 'Erro de hardware PCIe corrigido (comum com driver Realtek antigo).' 'Atualize driver da placa de rede/chipset e BIOS.'))
+    [void]$netChecks.Add((New-Check 'whea17' 'Erros PCIe WHEA-17 (recentes)' "$whea17 evento(s)" 'warn' 'Medio' 'Erro de hardware PCIe corrigido recente (comum com driver Realtek antigo).' 'Atualize driver da placa de rede/chipset e BIOS.'))
 }
 
 function Measure-HostLatency([string]$targetHost, [string]$label, [string]$region, [int]$count = 3) {
@@ -1489,7 +1501,7 @@ try {
 } catch {}
 
 $result = [ordered]@{
-    version      = '2.4.0'
+    version      = '2.4.1'
     timestamp    = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName = $env:COMPUTERNAME
     meta         = [ordered]@{
