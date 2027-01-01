@@ -24,8 +24,9 @@ const APP_VERSION: &str = "2.4.0";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
-const MASCOT_NORMAL_JPG: &[u8] = include_bytes!("assets/mascot_normal.jpg");
-const MASCOT_POUT_JPG: &[u8] = include_bytes!("assets/mascot_pout.jpg");
+const MASCOT_NORMAL_WEBP: &[u8] = include_bytes!("assets/mascot_normal.webp");
+const MASCOT_POUT_WEBP: &[u8] = include_bytes!("assets/mascot_pout.webp");
+const MASCOT_POINT_WEBP: &[u8] = include_bytes!("assets/mascot_point.webp");
 const ICON_RGBA: &[u8] = include_bytes!("assets/icon_64.rgba");
 
 #[repr(C)]
@@ -1196,11 +1197,13 @@ fn main() {
         .build(&event_loop)
         .expect("Falha ao criar janela");
 
-    let mascot_normal_uri = format!("data:image/jpeg;base64,{}", B64.encode(MASCOT_NORMAL_JPG));
-    let mascot_pout_uri = format!("data:image/jpeg;base64,{}", B64.encode(MASCOT_POUT_JPG));
+    let mascot_normal_uri = format!("data:image/webp;base64,{}", B64.encode(MASCOT_NORMAL_WEBP));
+    let mascot_pout_uri = format!("data:image/webp;base64,{}", B64.encode(MASCOT_POUT_WEBP));
+    let mascot_point_uri = format!("data:image/webp;base64,{}", B64.encode(MASCOT_POINT_WEBP));
     let html_final = UI_HTML
         .replace("__MASCOT_NORMAL_URI__", &mascot_normal_uri)
-        .replace("__MASCOT_POUT_URI__", &mascot_pout_uri);
+        .replace("__MASCOT_POUT_URI__", &mascot_pout_uri)
+        .replace("__MASCOT_POINT_URI__", &mascot_point_uri);
 
     let webview = WebViewBuilder::new()
         .with_html(&html_final)
