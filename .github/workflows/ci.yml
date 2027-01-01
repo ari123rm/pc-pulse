@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build PCPulse
+        run: cargo build --release --locked --bin PCPulse
+
+      - name: Build PCPulse_Setup
+        run: cargo build --release --locked --bin PCPulse_Setup
+
+      - name: Verify setup binary and embedded icon
+        shell: pwsh
+        run: |
+          $out = "$env:TEMP\pcpulse_setup_ci_out.txt"
+          $err = "$env:TEMP\pcpulse_setup_ci_err.txt"
+          $p = Start-Process -FilePath "$PWD\target\release\PCPulse_Setup.exe" -ArgumentList '--check' -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          if (Test-Path $out) { Get-Content $out }
+          if (Test-Path $err) { Get-Content $err }
+          if ($p.ExitCode -ne 0) {
+            throw "PCPulse_Setup.exe --check failed with exit code $($p.ExitCode)"
+          }
+          Add-Type -AssemblyName System.Drawing
+          foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
+            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\$bin")
+            if (-not $ic) { throw "Missing embedded icon in $bin" }
+            Write-Output "$bin icon OK: $($ic.Width)x$($ic.Height)"
+            $ic.Dispose()
+          }

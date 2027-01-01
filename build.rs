@@ -40,6 +40,9 @@ fn main() {
         return;
     }
 
+    // Rust 1.87+ stopped implicitly linking advapi32.lib; webview2-com-sys (wry 0.50) needs it.
+    println!("cargo:rustc-link-lib=advapi32");
+
     let Some(rc_exe) = find_rc_exe() else {
         println!("cargo:warning=rc.exe not found; executable icon resource skipped");
         return;

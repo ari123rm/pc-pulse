@@ -25,6 +25,25 @@ jobs:
       - name: Build PCPulse_Setup
         run: cargo build --release --locked --bin PCPulse_Setup
 
+      - name: Verify setup binary and embedded icon
+        shell: pwsh
+        run: |
+          $out = "$env:TEMP\pcpulse_setup_rel_out.txt"
+          $err = "$env:TEMP\pcpulse_setup_rel_err.txt"
+          $p = Start-Process -FilePath "$PWD\target\release\PCPulse_Setup.exe" -ArgumentList '--check' -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          if (Test-Path $out) { Get-Content $out }
+          if (Test-Path $err) { Get-Content $err }
+          if ($p.ExitCode -ne 0) {
+            throw "PCPulse_Setup.exe --check failed with exit code $($p.ExitCode)"
+          }
+          Add-Type -AssemblyName System.Drawing
+          foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
+            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\$bin")
+            if (-not $ic) { throw "Missing embedded icon in $bin" }
+            Write-Output "$bin icon OK: $($ic.Width)x$($ic.Height)"
+            $ic.Dispose()
+          }
+
       - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
