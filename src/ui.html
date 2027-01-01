@@ -1,0 +1,2537 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+} catch {}
+</script>
+<title>PC Pulse v2.3 — Analisador Gaming</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f7, #0f1115);
+  --surface: light-dark(#ffffff, #161920);
+  --surface-2: light-dark(#f8f9fb, #1c2029);
+  --surface-hover: light-dark(#eef1f6, #232836);
+  --border: light-dark(#e2e6ed, #272c38);
+  --border-strong: light-dark(#cbd2df, #373f51);
+  --text: light-dark(#111827, #eceff4);
+  --text-2: light-dark(#374151, #c4cbd8);
+  --muted: light-dark(#5b6475, #8e98aa);
+  --accent: light-dark(#1d4ed8, #60a5fa);
+  --accent-hover: light-dark(#1e40af, #7bb5fb);
+  --accent-fg: light-dark(#ffffff, #0b1220);
+  --accent-soft: light-dark(rgba(29, 78, 216, 0.08), rgba(96, 165, 250, 0.14));
+  --ok: light-dark(#15803d, #34d399);
+  --ok-soft: light-dark(#dcfce7, rgba(52, 211, 153, 0.14));
+  --ok-text: light-dark(#14532d, #6ee7b7);
+  --warn: light-dark(#b45309, #fbbf24);
+  --warn-soft: light-dark(#fef3c7, rgba(251, 191, 36, 0.15));
+  --warn-text: light-dark(#78350f, #fcd34d);
+  --act: light-dark(#be123c, #fb7185);
+  --act-soft: light-dark(#ffe4e6, rgba(251, 113, 133, 0.15));
+  --act-text: light-dark(#881337, #fda4af);
+  --neutral-soft: light-dark(#eef0f4, rgba(148, 163, 184, 0.14));
+  --neutral-text: light-dark(#374151, #cbd5e1);
+  --shadow-sm: light-dark(0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(0, 0, 0, 0.35));
+  --shadow-md: light-dark(0 10px 28px rgba(16, 24, 40, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45));
+  --radius: 10px;
+  --radius-sm: 7px;
+  --scroll-track: light-dark(#eef0f4, #14171d);
+  --scroll-thumb: light-dark(#c1c8d4, #343b4b);
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  accent-color: var(--accent);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--scroll-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.45;
+  min-height: 100vh;
+}
+
+.num { font-variant-numeric: tabular-nums; }
+
+.app {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 16px 22px 128px;
+}
+
+/* Header */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.logo svg {
+  width: 20px;
+  height: 20px;
+  stroke: var(--accent-fg);
+  stroke-width: 2.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ver {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
+}
+
+button.mini {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+button.danger-soft {
+  background: var(--act-soft);
+  border-color: color-mix(in srgb, var(--act) 35%, transparent);
+  color: var(--act-text);
+}
+button.danger-soft:hover:not(:disabled) {
+  border-color: var(--act);
+}
+
+/* Theme toggle (pure CSS branching per Modern Web Guidance) */
+.theme-toggle {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.theme-toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-toggle .icon-sun { display: none; }
+.theme-toggle .icon-moon { display: block; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .icon-sun { display: block; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .icon-sun { display: block; }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .icon-moon { display: none; }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.update-banner {
+  margin-top: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+.update-info { flex: 1; min-width: 220px; font-size: 12.5px; }
+.update-title { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.update-notes { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
+.update-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.link-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.link-btn:hover:not(:disabled) { background: transparent; border: none; opacity: 0.85; }
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tab-btn {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 14px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tab-btn:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.tab-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+}
+.tab-btn.active .tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Loading */
+.loading {
+  margin: 56px auto;
+  max-width: 420px;
+  text-align: center;
+  padding: 32px 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.5s; }
+}
+
+/* Cards & layout */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 14px;
+  margin-top: 16px;
+}
+@media (max-width: 800px) {
+  .hero { grid-template-columns: 1fr; }
+}
+
+.score-card {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ring-wrap {
+  position: relative;
+  width: 124px;
+  height: 124px;
+}
+.ring-wrap svg {
+  width: 124px;
+  height: 124px;
+  transform: rotate(-90deg);
+}
+.ring-bg { fill: none; stroke: var(--border); stroke-width: 9; }
+.ring-fg {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.65s ease, stroke 0.25s ease;
+}
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.score-num {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.score-grade {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.score-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 10px;
+  text-align: center;
+}
+
+.overview-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.counter {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.counter-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+.counter-val { font-size: 22px; font-weight: 800; line-height: 1; }
+.counter.ok .counter-val { color: var(--ok); }
+.counter.warn .counter-val { color: var(--warn); }
+.counter.act .counter-val { color: var(--act); }
+
+.specs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .specs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.spec {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  min-width: 0;
+}
+.spec-k {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.spec-v {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* Badges */
+.badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge.ok { background: var(--ok-soft); color: var(--ok-text); }
+.badge.warn { background: var(--warn-soft); color: var(--warn-text); }
+.badge.action { background: var(--act-soft); color: var(--act-text); }
+.badge.neutral { background: var(--neutral-soft); color: var(--neutral-text); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); }
+
+/* Priorities */
+.section-card {
+  margin-top: 14px;
+  padding: 15px 17px;
+}
+.section-card h2 {
+  margin: 0 0 11px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.prio-list { display: flex; flex-direction: column; gap: 7px; }
+.prio-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-sm);
+  flex-wrap: wrap;
+}
+.prio-item.action { border-left-color: var(--act); }
+.prio-body { flex: 1; min-width: 220px; }
+.prio-title { font-weight: 600; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.prio-fix { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.prio-fix strong { color: var(--text-2); }
+
+/* Toolbar */
+.toolbar {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  padding: 5px 11px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Accordion */
+.accordion {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+details {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: clip;
+  box-shadow: var(--shadow-sm);
+}
+summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  cursor: pointer;
+  font-weight: 700;
+  user-select: none;
+}
+summary:hover { background: var(--surface-hover); }
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: "";
+  inline-size: 13px;
+  block-size: 13px;
+  flex-shrink: 0;
+  background-color: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+details[open] > summary::before { rotate: 0deg; background-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  summary::before { transition: rotate 0.2s ease, background-color 0.2s ease; }
+}
+.sum-title { flex: 1; font-size: 14px; }
+.sum-counts { display: flex; gap: 6px; }
+details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details:not([open])::details-content { block-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+.checks-wrap {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.check-row {
+  display: grid;
+  grid-template-columns: 66px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.check-title { font-weight: 600; font-size: 13px; }
+.check-detail { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.check-fix { font-size: 12px; color: var(--warn-text); margin-top: 4px; font-weight: 500; }
+.check-row.action .check-fix { color: var(--act-text); }
+.check-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.check-val { font-size: 12px; font-weight: 700; text-align: right; white-space: nowrap; }
+
+[data-toggle-all][aria-expanded="true"] .expand,
+[data-toggle-all][aria-expanded="false"] .collapse { display: none; }
+
+/* Games tab */
+.kpi-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kpi {
+  padding: 13px 15px;
+}
+.kpi-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.kpi-v { font-size: 24px; font-weight: 800; margin-top: 4px; line-height: 1.1; }
+.kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.leg-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.leg-bar {
+  display: inline-block;
+  width: 9px;
+  height: 11px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+.chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.fps-svg {
+  width: 100%;
+  min-width: 520px;
+  height: 230px;
+  display: block;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-2); }
+.text-right { text-align: right; }
+
+.games-pills {
+  margin-top: 16px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.game-pill {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.game-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.pill-dot.on {
+  background: var(--ok);
+  opacity: 1;
+}
+.game-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.game-card-head h2 { margin: 0; }
+.game-issues {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.game-issue {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.game-ok-note {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  color: var(--ok-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 9px;
+}
+.game-tile {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.game-tile-name { font-weight: 700; font-size: 13px; }
+.game-tile-plat { font-size: 11.5px; color: var(--muted); }
+
+/* Apps tab */
+.apps-bar {
+  margin-top: 16px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.apps-summary {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.apps-summary strong { color: var(--text); }
+.apps-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chk-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  margin-top: 5px;
+}
+
+.app-name { font-weight: 600; font-size: 13px; }
+.app-proc { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.seg button {
+  border: none;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.seg button:last-child { border-right: none; }
+.seg button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+.seg button.active.keep { background: var(--neutral-soft); color: var(--text); }
+.seg button.active.lower { background: var(--warn-soft); color: var(--warn-text); }
+.seg button.active.close { background: var(--act-soft); color: var(--act-text); }
+
+/* Empty state */
+.empty {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Modal dialog */
+dialog {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 0;
+  max-width: 560px;
+  width: calc(100% - 32px);
+  box-shadow: var(--shadow-md);
+}
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop {
+  background: rgba(10, 14, 22, 0.55);
+  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;
+}
+.dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.dlg-head h1 { margin: 0; font-size: 15.5px; font-weight: 700; }
+.dlg-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 9px; }
+.opt-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.opt-title { font-weight: 700; font-size: 13px; }
+.opt-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.dlg-foot {
+  padding: 11px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.logs-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.45;
+}
+.logs-path {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  word-break: break-all;
+}
+.bug-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 54px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.bug-textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.logs-pre {
+  margin: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-2);
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Toast (bottom-left so it never overlaps mascot) */
+.toast {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+  padding: 10px 15px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  font-size: 12.5px;
+  font-weight: 600;
+  max-width: 420px;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 90;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+/* Mascot — Tsundere Real Portrait */
+.mascot-widget {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.mascot-bubble {
+  pointer-events: auto;
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  padding: 8px 26px 8px 12px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  max-width: 265px;
+  box-shadow: var(--shadow-md);
+}
+.mascot-bubble::after {
+  content: "";
+  position: absolute;
+  right: 44px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+.mascot-close {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+}
+.mascot-close:hover { background: var(--surface-hover); color: var(--text); }
+
+.mascot-btn {
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 108px;
+  height: 108px;
+  cursor: pointer;
+  display: block;
+}
+.mascot-btn:hover { background: transparent; border: none; }
+.mascot-frame {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transform-style: preserve-3d;
+  transition: transform 0.12s ease-out, border-color 0.2s ease;
+}
+.mascot-btn:hover .mascot-frame {
+  border-color: var(--accent);
+}
+.mascot-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  transform: scale(1.06);
+  transition: opacity 0.22s ease, transform 0.12s ease-out;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.mascot-img.img-normal { opacity: 1; }
+.mascot-img.img-pout { opacity: 0; }
+.mascot-widget[data-pose="pout"] .mascot-img.img-normal { opacity: 0; }
+.mascot-widget[data-pose="pout"] .mascot-img.img-pout { opacity: 1; }
+
+.mascot-widget.scanning .mascot-frame {
+  animation: mascotScanPulse 1.05s ease-in-out infinite;
+  border-color: var(--accent);
+}
+@keyframes mascotScanPulse {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-widget.scanning .mascot-frame { animation: none; }
+  .mascot-frame, .mascot-img { transition: none; }
+}
+
+.mascot-restore {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 45;
+  border-radius: 999px;
+  padding: 6px 12px;
+  box-shadow: var(--shadow-md);
+}
+
+footer {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">PC Pulse <span class="ver">v2.3</span></div>
+        <div class="brand-sub">Diagnóstico de hardware, sistema, rede e FPS</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-scan" class="primary">Analisar PC</button>
+      <button type="button" id="btn-copy" disabled>Copiar relatório</button>
+      <button type="button" id="btn-export" disabled>Exportar .txt</button>
+      <button type="button" id="btn-open-opt">Otimizações</button>
+      <button type="button" id="btn-open-logs">Logs / Bug</button>
+      <button type="button" id="btn-theme" class="theme-toggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span class="sr-only">Alternar tema</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+    <div class="update-info">
+      <div class="update-title">
+        <span class="badge accent">Nova versão</span>
+        <span id="update-heading">PC Pulse disponível</span>
+      </div>
+      <div id="update-notes" class="update-notes hidden"></div>
+    </div>
+    <div class="update-actions">
+      <button type="button" class="mini primary" id="btn-update-now">Atualizar agora</button>
+      <button type="button" class="mini" id="btn-update-github">Ver no GitHub</button>
+      <button type="button" class="mini" id="btn-update-dismiss" aria-label="Fechar aviso de atualização">&times;</button>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Seções do PC Pulse">
+    <button type="button" class="tab-btn active" role="tab" id="tab-btn-overview" aria-selected="true" data-tab="overview">
+      Visão Geral
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-games" aria-selected="false" data-tab="games">
+      Jogos &amp; FPS <span class="tab-count num" id="tab-cnt-games">0</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-apps" aria-selected="false" data-tab="apps">
+      Apps &amp; Limpeza <span class="tab-count num" id="tab-cnt-apps">0</span>
+    </button>
+  </nav>
+
+  <main>
+    <section id="loading-view" class="loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <div style="font-size:15px;font-weight:700;">Analisando seu PC...</div>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:5px;">Verificando BIOS, RAM, GPU, SSDs, Rede, sessões de jogos e apps abertos (somente leitura).</div>
+    </section>
+
+    <!-- TAB 1: VISÃO GERAL -->
+    <section id="panel-overview" class="hidden" role="tabpanel" aria-labelledby="tab-btn-overview">
+      <div class="hero">
+        <div class="card score-card">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-bg" cx="60" cy="60" r="50"></circle>
+              <circle class="ring-fg" id="score-ring" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+            </svg>
+            <div class="ring-center">
+              <span class="score-num num" id="score-num">--</span>
+              <span class="score-grade" id="score-grade">Nota -</span>
+            </div>
+          </div>
+          <div class="score-meta" id="score-meta">Aguardando análise</div>
+        </div>
+
+        <div class="card overview-card">
+          <div class="counters">
+            <div class="counter ok"><span class="counter-label">Tudo OK</span><span class="counter-val num" id="cnt-ok">0</span></div>
+            <div class="counter warn"><span class="counter-label">Avisos</span><span class="counter-val num" id="cnt-warn">0</span></div>
+            <div class="counter act"><span class="counter-label">Ações</span><span class="counter-val num" id="cnt-act">0</span></div>
+          </div>
+          <div class="specs-grid" id="specs-grid"></div>
+        </div>
+      </div>
+
+      <section class="card section-card" id="priorities-box">
+        <h2 id="prio-heading">Prioridades — O que fazer agora</h2>
+        <div class="prio-list" id="prio-list"></div>
+      </section>
+
+      <div class="toolbar">
+        <div class="chips" role="group" aria-label="Filtros de verificação">
+          <button type="button" class="chip active" data-filter="all">Todos</button>
+          <button type="button" class="chip" data-filter="issues">Apenas Problemas</button>
+        </div>
+        <button type="button" class="mini" data-toggle-all aria-expanded="false">
+          <span class="expand">Expandir tudo</span>
+          <span class="collapse">Recolher tudo</span>
+        </button>
+      </div>
+
+      <section class="accordion" id="categories-accordion" aria-label="Resultados por categoria"></section>
+    </section>
+
+    <!-- TAB 2: JOGOS & FPS -->
+    <section id="panel-games" class="hidden" role="tabpanel" aria-labelledby="tab-btn-games">
+      <div id="games-content"></div>
+    </section>
+
+    <!-- TAB 3: APPS & LIMPEZA -->
+    <section id="panel-apps" class="hidden" role="tabpanel" aria-labelledby="tab-btn-apps">
+      <div class="card apps-bar">
+        <div>
+          <div class="apps-summary" id="apps-summary">Nenhum app selecionado ainda.</div>
+          <label class="chk-label">
+            <input type="checkbox" id="chk-high-power" checked>
+            Ativar plano de energia <strong>Alto Desempenho</strong> ao aplicar
+          </label>
+        </div>
+        <div class="apps-controls">
+          <button type="button" class="mini" id="btn-apps-rec">Selecionar recomendados</button>
+          <button type="button" class="mini" id="btn-apps-clear">Limpar seleção</button>
+          <button type="button" class="mini primary" id="btn-apps-apply">Aplicar selecionados</button>
+        </div>
+      </div>
+
+      <div class="card section-card" style="padding: 6px 14px 12px;">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>App aberto</th>
+                <th>Categoria</th>
+                <th class="text-right">RAM</th>
+                <th class="text-right">Ação ao aplicar</th>
+              </tr>
+            </thead>
+            <tbody id="apps-tbody"></tbody>
+          </table>
+        </div>
+        <div id="apps-empty" class="empty hidden">Nenhum app em segundo plano relevante detectado agora.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>PC Pulse v2.3 · Zero telemetria · 100% local</span>
+    <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button type="button" class="link-btn" id="btn-check-update">Verificar atualizações</button>
+      <span>Compartilhe o <strong>PCPulse_Setup.exe</strong> ou <strong>PCPulse.exe</strong></span>
+    </span>
+  </footer>
+</div>
+
+<dialog id="opt-dialog" closedby="any" aria-labelledby="opt-dialog-title">
+  <div class="dlg-head">
+    <h1 id="opt-dialog-title">Otimizações do Sistema</h1>
+    <form method="dialog">
+      <button type="submit" class="mini" value="close" autofocus>Fechar</button>
+    </form>
+  </div>
+  <div class="dlg-body">
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Escolher apps para fechar/rebaixar (sem Admin)</div>
+        <div class="opt-desc">Abre a aba Apps &amp; Limpeza para você decidir exatamente quais programas fechar ou deixar em prioridade baixa.</div>
+      </div>
+      <button type="button" class="mini primary" data-fix="goto_apps">Abrir aba</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Otimizar Windows 11 (Admin, sem reiniciar)</div>
+        <div class="opt-desc">Aplica MMCSS Gaming (High), PowerThrottlingOff, GameDVR OFF, desativa IntelHaxm e coloca XboxService em Manual.</div>
+      </div>
+      <button type="button" class="mini" data-fix="win11">Aplicar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Otimizar Rede (Admin, sem reiniciar)</div>
+        <div class="opt-desc">Expande portas UDP (16k → 55k), define DNS Cloudflare (1.1.1.1 / 1.0.0.1 + IPv6), desativa TCP RSC e limpa cache DNS.</div>
+      </div>
+      <button type="button" class="mini" data-fix="network">Aplicar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Hyper-V / VBS OFF — Modo Jogo (pede reinício)</div>
+        <div class="opt-desc">Desativa o hypervisor e VBS para liberar FPS e reduzir latência. Docker/WSL ficam pausados até religar.</div>
+      </div>
+      <button type="button" class="mini danger-soft" data-fix="hyperv_off">Desativar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Hyper-V / VBS ON — Modo Docker / WSL (pede reinício)</div>
+        <div class="opt-desc">Reativa o hypervisor e o VBS quando você precisar voltar a usar Docker ou WSL.</div>
+      </div>
+      <button type="button" class="mini" data-fix="hyperv_on">Reativar</button>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <form method="dialog">
+      <button type="submit" value="done">Concluir</button>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="logs-dialog" closedby="any" aria-labelledby="logs-dialog-title">
+  <div class="dlg-head">
+    <h1 id="logs-dialog-title">Logs &amp; Relatório de Bug</h1>
+    <form method="dialog">
+      <button type="submit" class="mini" value="close" autofocus>Fechar</button>
+    </form>
+  </div>
+  <div class="dlg-body">
+    <p class="logs-note">Teve algum bug, número estranho ou trava? Salve o arquivo abaixo ou copie o resumo e envie para o criador. Caminhos com seu nome de usuário são anonimizados automaticamente (<code>&lt;USER&gt;</code>).</p>
+    <textarea id="bug-note" class="bug-textarea" rows="2" placeholder="Descreva rapidamente o que aconteceu (opcional). Ex.: cliquei em Otimizar Rede e deu erro..."></textarea>
+    <div id="logs-path" class="logs-path">Carregando caminho dos logs...</div>
+    <pre id="logs-preview" class="logs-pre">Carregando logs...</pre>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="mini" id="btn-logs-refresh">Atualizar</button>
+    <button type="button" class="mini" id="btn-logs-folder">Abrir pasta de logs</button>
+    <button type="button" class="mini" id="btn-logs-discord">Copiar pro Discord</button>
+    <button type="button" class="mini primary" id="btn-logs-export">Salvar arquivo de bug (.txt)</button>
+  </div>
+</dialog>
+
+<!-- Interactive Tsundere Mascot -->
+<div class="mascot-widget" id="mascot" data-pose="normal" aria-live="polite">
+  <div class="mascot-bubble" id="mascot-bubble">
+    <span id="mascot-text">Não ache que eu vim aqui porque estava preocupada com o seu PC... só não suporto ver hardware bom assim mal configurado!</span>
+    <button type="button" class="mascot-close" id="btn-mascot-hide" title="Minimizar mascote" aria-label="Minimizar mascote">&times;</button>
+  </div>
+  <button type="button" class="mascot-btn" id="mascot-btn" title="Clique para ouvir outra frase">
+    <div class="mascot-frame" id="mascot-frame">
+      <img class="mascot-img img-normal" id="mascot-img-normal" src="__MASCOT_NORMAL_URI__" alt="Mascote PC Pulse" draggable="false">
+      <img class="mascot-img img-pout" id="mascot-img-pout" src="__MASCOT_POUT_URI__" alt="Mascote PC Pulse emburrada" draggable="false">
+    </div>
+  </button>
+</div>
+<button type="button" class="mini mascot-restore hidden" id="btn-mascot-show">Mostrar mascote</button>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  let lastData = null;
+  let lastLogsText = '';
+  let pendingUpdate = null;
+  let currentFilter = 'all';
+  let currentTab = 'overview';
+  let selectedGame = 'all';
+  const appChoices = new Map(); // name -> 'keep' | 'lower' | 'close'
+  let scanMsgTimer = null;
+  let mascotClickIdx = 0;
+  let holdMascotUntil = 0;
+  let jsErrGuard = false;
+
+  const FIX_LABELS = {
+    goto_apps: 'Escolher apps',
+    competitive: 'Apps & Limpeza',
+    win11: 'Otimizar Win11',
+    network: 'Otimizar Rede',
+    hyperv_off: 'Hyper-V OFF',
+    hyperv_on: 'Hyper-V ON',
+    open_cpuz: 'Baixar CPU-Z',
+    open_bufferbloat: 'Testar Bufferbloat'
+  };
+
+  function post(msg) {
+    if (window.ipc && typeof window.ipc.postMessage === 'function') {
+      window.ipc.postMessage(JSON.stringify(msg));
+    }
+  }
+
+  // Automatic JS error capture sent to persistent log file
+  function sendJsError(msg) {
+    if (jsErrGuard) return;
+    jsErrGuard = true;
+    try {
+      post({ cmd: 'js_log', level: 'ERROR', text: String(msg || 'erro JS desconhecido') });
+    } catch {}
+    jsErrGuard = false;
+  }
+  window.addEventListener('error', e => {
+    const loc = e.filename ? ` (${e.filename}:${e.lineno}:${e.colno})` : '';
+    sendJsError(`${e.message || 'Erro de script'}${loc}`);
+  });
+  window.addEventListener('unhandledrejection', e => {
+    const reason = e.reason && e.reason.message ? e.reason.message : String(e.reason || 'Promise rejeitada');
+    sendJsError(`UnhandledRejection: ${reason}`);
+  });
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  let toastTimer = null;
+  function showToast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+  }
+
+  // ===== Theme toggle (Modern Web Guidance two-state spec) =====
+  const metaScheme = document.querySelector('meta[name="color-scheme"]');
+  const systemScheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const renderedScheme = () => (metaScheme.content === 'light' || metaScheme.content === 'dark') ? metaScheme.content : systemScheme();
+  document.getElementById('btn-theme').addEventListener('click', () => {
+    const target = renderedScheme() === 'dark' ? 'light' : 'dark';
+    const sys = systemScheme();
+    try {
+      if (target === sys) {
+        localStorage.removeItem('color-scheme');
+        metaScheme.content = 'light dark';
+      } else {
+        localStorage.setItem('color-scheme', target);
+        metaScheme.content = target;
+      }
+    } catch {
+      metaScheme.content = (target === sys) ? 'light dark' : target;
+    }
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === 'color-scheme') {
+      metaScheme.content = (e.newValue === 'light' || e.newValue === 'dark') ? e.newValue : 'light dark';
+    }
+  });
+
+  // ===== Mascot (Tsundere Portrait) =====
+  const MASCOT_LINES = {
+    intro: {
+      text: 'Não ache que eu vim aqui porque estava preocupada com o seu PC... só não suporto ver hardware bom assim mal configurado!',
+      pose: 'normal'
+    },
+    xmp: {
+      text: 'Sua memória RAM nem está com o XMP ativado na BIOS! B-baka! Ainda bem que eu decidi dar uma olhada.',
+      pose: 'pout'
+    },
+    cpuGood: {
+      text: 'Hmph. Pelo menos esse processador até que dá pro gasto... mas não vai achando que eu estou elogiando o seu setup!',
+      pose: 'normal'
+    },
+    bloat: {
+      text: 'Por que tem tanta coisa iniciando com o Windows?! Você trata esse computador como se fosse lixo. Tsc... segura aqui.',
+      pose: 'pout'
+    },
+    done: {
+      text: 'P-pronto! Não fiz isso para você me dever um favor, só não queria te ver passando raiva com gargalo no meio do jogo.',
+      pose: 'pout'
+    },
+    care: {
+      text: 'Cuida direito dele agora! Eu não vou vir toda hora salvar a sua pele... m-mas, se der erro de novo, talvez eu ajude.',
+      pose: 'normal'
+    }
+  };
+  const ALL_TSUNDERE_LINES = [
+    MASCOT_LINES.intro,
+    MASCOT_LINES.xmp,
+    MASCOT_LINES.cpuGood,
+    MASCOT_LINES.bloat,
+    MASCOT_LINES.done,
+    MASCOT_LINES.care
+  ];
+
+  const mascotEl = document.getElementById('mascot');
+  const mascotText = document.getElementById('mascot-text');
+  const mascotRestore = document.getElementById('btn-mascot-show');
+  const mascotFrame = document.getElementById('mascot-frame');
+  const mascotImgs = [document.getElementById('mascot-img-normal'), document.getElementById('mascot-img-pout')];
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function mascotSay(text, pose, isScanning) {
+    mascotText.textContent = text;
+    if (pose) mascotEl.setAttribute('data-pose', pose);
+    mascotEl.classList.toggle('scanning', Boolean(isScanning));
+  }
+
+  function hasXmpIssue(data) {
+    if (!data || !data.categories) return false;
+    for (const cat of data.categories) {
+      for (const c of cat.checks) {
+        if (c.id === 'ram_xmp' && c.status !== 'ok') return true;
+      }
+    }
+    return false;
+  }
+
+  function pickContextualLine(data, tab) {
+    if (tab === 'apps') return MASCOT_LINES.bloat;
+    if (hasXmpIssue(data)) return MASCOT_LINES.xmp;
+    if (tab === 'games') return MASCOT_LINES.care;
+    if (data && data.score >= 85) return MASCOT_LINES.cpuGood;
+    if (data && data.counts && data.counts.action > 0) return MASCOT_LINES.intro;
+    return MASCOT_LINES.care;
+  }
+
+  function startScanLines() {
+    const lines = [
+      { text: 'Analisando seu PC, b-baka... espera um segundo!', pose: 'pout' },
+      MASCOT_LINES.intro
+    ];
+    let i = 0;
+    clearInterval(scanMsgTimer);
+    mascotSay(lines[0].text, lines[0].pose, true);
+    scanMsgTimer = setInterval(() => {
+      i = (i + 1) % lines.length;
+      mascotSay(lines[i].text, lines[i].pose, true);
+    }, 2600);
+  }
+
+  function stopScanLines() {
+    clearInterval(scanMsgTimer);
+    scanMsgTimer = null;
+    mascotEl.classList.remove('scanning');
+  }
+
+  try {
+    if (localStorage.getItem('pcpulse-mascot-hidden') === '1') {
+      mascotEl.classList.add('hidden');
+      mascotRestore.classList.remove('hidden');
+    }
+  } catch {}
+  document.getElementById('btn-mascot-hide').addEventListener('click', e => {
+    e.stopPropagation();
+    mascotEl.classList.add('hidden');
+    mascotRestore.classList.remove('hidden');
+    try { localStorage.setItem('pcpulse-mascot-hidden', '1'); } catch {}
+  });
+  mascotRestore.addEventListener('click', () => {
+    mascotEl.classList.remove('hidden');
+    mascotRestore.classList.add('hidden');
+    mascotSay(MASCOT_LINES.care.text, MASCOT_LINES.care.pose, false);
+    try { localStorage.removeItem('pcpulse-mascot-hidden'); } catch {}
+  });
+
+  document.getElementById('mascot-btn').addEventListener('click', () => {
+    if (mascotEl.classList.contains('scanning')) return;
+    const item = ALL_TSUNDERE_LINES[mascotClickIdx % ALL_TSUNDERE_LINES.length];
+    mascotClickIdx++;
+    holdMascotUntil = Date.now() + 8000;
+    mascotSay(item.text, item.pose, false);
+  });
+
+  // Gentle 3D tilt + inner parallax tracking cursor
+  let mouseX = window.innerWidth / 2;
+  let mouseY = window.innerHeight / 2;
+  let rafId = null;
+  function updateGaze() {
+    rafId = null;
+    if (reducedMotion || mascotEl.classList.contains('hidden')) return;
+    const rect = mascotFrame.getBoundingClientRect();
+    if (!rect.width) return;
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const dx = (mouseX - cx) / Math.max(window.innerWidth * 0.5, 1);
+    const dy = (mouseY - cy) / Math.max(window.innerHeight * 0.5, 1);
+    const rotY = Math.max(-7, Math.min(7, dx * 8));
+    const rotX = Math.max(-6, Math.min(6, -dy * 7));
+    mascotFrame.style.transform = `perspective(420px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+    const px = Math.max(-4, Math.min(4, dx * 4.5));
+    const py = Math.max(-3, Math.min(3, dy * 3.5));
+    const imgT = `scale(1.07) translate(${px.toFixed(2)}px, ${py.toFixed(2)}px)`;
+    for (const im of mascotImgs) im.style.transform = imgT;
+  }
+  document.addEventListener('mousemove', e => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    if (!rafId) rafId = requestAnimationFrame(updateGaze);
+  }, { passive: true });
+
+  // ===== Tabs =====
+  function switchTab(tab, forceMascot) {
+    currentTab = tab;
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      const active = btn.getAttribute('data-tab') === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (lastData) {
+      document.getElementById('panel-overview').classList.toggle('hidden', tab !== 'overview');
+      document.getElementById('panel-games').classList.toggle('hidden', tab !== 'games');
+      document.getElementById('panel-apps').classList.toggle('hidden', tab !== 'apps');
+    }
+    if (!mascotEl.classList.contains('scanning') && (forceMascot || Date.now() > holdMascotUntil)) {
+      const line = pickContextualLine(lastData, tab);
+      mascotSay(line.text, line.pose, false);
+    }
+  }
+
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab'), true));
+  });
+
+  // ===== Actions =====
+  function triggerFix(action) {
+    if (action === 'goto_apps' || action === 'competitive') {
+      const dlg = document.getElementById('opt-dialog');
+      if (dlg.open) dlg.close();
+      switchTab('apps', true);
+      return;
+    }
+    if (action === 'open_cpuz') {
+      post({ cmd: 'open_url', url: 'https://www.cpuid.com/softwares/cpu-z.html' });
+      return;
+    }
+    if (action === 'open_bufferbloat') {
+      post({ cmd: 'open_url', url: 'https://www.waveform.com/tools/bufferbloat' });
+      return;
+    }
+    const dlg = document.getElementById('opt-dialog');
+    if (dlg.open) dlg.close();
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = true;
+    scanBtn.textContent = 'Aplicando...';
+    mascotSay('Tsc... segura aqui! Confirma no Windows que eu já reanaliso tudo depois.', 'pout', true);
+    showToast('Confirme no UAC — ao terminar o PC será reanalisado automaticamente.');
+    post({ cmd: 'fix', action });
+  }
+
+  function startScan() {
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = true;
+    scanBtn.textContent = 'Analisando...';
+    document.getElementById('loading-view').classList.remove('hidden');
+    document.getElementById('panel-overview').classList.add('hidden');
+    document.getElementById('panel-games').classList.add('hidden');
+    document.getElementById('panel-apps').classList.add('hidden');
+    startScanLines();
+    post({ cmd: 'scan' });
+  }
+
+  function buildTextReport(data, markdown) {
+    const lines = [];
+    const b = markdown ? '**' : '';
+    lines.push(`${b}PC Pulse v2.3 — Relatório de Análise${b}`);
+    lines.push(`PC: ${data.computerName} | Data: ${data.timestamp}`);
+    lines.push(`${b}Score: ${data.score}/100 (Nota ${data.grade})${b} | OK: ${data.counts.ok} | Avisos: ${data.counts.warn} | Ações: ${data.counts.action}`);
+    lines.push('');
+    lines.push(`${b}Specs:${b}`);
+    lines.push(`- CPU: ${data.specs.cpu} (${data.specs.cpuCores})`);
+    lines.push(`- GPU: ${data.specs.gpu} (Driver ${data.specs.gpuDriver}, ${data.specs.gpuTemp})`);
+    lines.push(`- RAM: ${data.specs.ram}`);
+    lines.push(`- Placa-mãe/BIOS: ${data.specs.motherboard} · ${data.specs.bios}`);
+    lines.push(`- Monitor: ${data.specs.monitor} | Rede: ${data.specs.network}`);
+    const sessions = (data.games && data.games.valorantSessions) || [];
+    if (sessions.length > 0) {
+      const s = sessions[0];
+      lines.push(`- VALORANT (${s.shortDate}): ${s.avgFps} FPS médio (Min ${s.minFps} / Max ${s.maxFps} · ${s.pct300}% >= 300 FPS · ${s.rounds} rounds)`);
+    }
+    lines.push('');
+
+    const issues = [];
+    for (const cat of data.categories) {
+      for (const c of cat.checks) {
+        if (c.status !== 'ok') issues.push(c);
+      }
+    }
+    issues.sort((a, z) => (a.status === 'action' ? 0 : 1) - (z.status === 'action' ? 0 : 1));
+    if (issues.length === 0) {
+      lines.push('Nenhum problema encontrado!');
+    } else {
+      lines.push(`${b}Pendências encontradas:${b}`);
+      for (const c of issues) {
+        const tag = c.status === 'action' ? '[AÇÃO]' : '[AVISO]';
+        lines.push(`${tag} ${c.title}: ${c.value}${c.fix ? ' -> ' + c.fix : ''}`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  // ===== Render Overview =====
+  function renderOverview(data) {
+    const circ = 314.16;
+    const offset = circ - (Math.max(0, Math.min(100, data.score)) / 100) * circ;
+    const ring = document.getElementById('score-ring');
+    ring.style.strokeDashoffset = offset;
+    ring.style.stroke = data.score >= 85 ? 'var(--ok)' : (data.score >= 65 ? 'var(--warn)' : 'var(--act)');
+
+    document.getElementById('score-num').textContent = data.score;
+    document.getElementById('score-grade').textContent = 'Nota ' + data.grade;
+    document.getElementById('score-meta').textContent = data.computerName + ' · ' + data.timestamp;
+    document.getElementById('cnt-ok').textContent = data.counts.ok;
+    document.getElementById('cnt-warn').textContent = data.counts.warn;
+    document.getElementById('cnt-act').textContent = data.counts.action;
+
+    const specs = [
+      ['CPU', `${data.specs.cpu} (${data.specs.cpuCores})`],
+      ['GPU', `${data.specs.gpu} · ${data.specs.gpuTemp}`],
+      ['RAM', data.specs.ram],
+      ['BIOS', `${data.specs.motherboard} · ${data.specs.bios}`],
+      ['Monitor', data.specs.monitor],
+      ['Rede', data.specs.network]
+    ];
+    document.getElementById('specs-grid').innerHTML = specs.map(([k, v]) => `
+      <div class="spec" title="${esc(v)}">
+        <div class="spec-k">${esc(k)}</div>
+        <div class="spec-v num">${esc(v)}</div>
+      </div>
+    `).join('');
+
+    const prios = [];
+    for (const cat of data.categories) {
+      for (const c of cat.checks) {
+        if (c.status === 'action' || c.status === 'warn') prios.push(c);
+      }
+    }
+    prios.sort((a, b) => (a.status === 'action' ? 0 : 1) - (b.status === 'action' ? 0 : 1));
+    const prioList = document.getElementById('prio-list');
+    if (prios.length === 0) {
+      document.getElementById('prio-heading').textContent = 'Tudo otimizado — nenhum ajuste pendente!';
+      prioList.innerHTML = '';
+    } else {
+      document.getElementById('prio-heading').textContent = `Prioridades — ${prios.length} ponto(s) para atenção`;
+      prioList.innerHTML = prios.map(c => `
+        <div class="prio-item ${esc(c.status)}">
+          <div class="prio-body">
+            <div class="prio-title">
+              <span class="badge ${esc(c.status)}">${c.status === 'action' ? 'Ação' : 'Aviso'}</span>
+              <span>${esc(c.title)}</span>
+              <span class="badge neutral">Impacto ${esc(c.impact)}</span>
+            </div>
+            <div class="prio-fix"><strong>${esc(c.value)}</strong>${c.fix ? ' — ' + esc(c.fix) : ''}</div>
+          </div>
+          ${c.fixAction ? `<button type="button" class="mini ${c.status === 'action' ? 'primary' : ''}" data-fix="${esc(c.fixAction)}">${esc(FIX_LABELS[c.fixAction] || 'Corrigir')}</button>` : ''}
+        </div>
+      `).join('');
+    }
+    renderCategories();
+  }
+
+  function renderCategories() {
+    if (!lastData) return;
+    const acc = document.getElementById('categories-accordion');
+    acc.innerHTML = lastData.categories.map(cat => {
+      const checks = currentFilter === 'issues' ? cat.checks.filter(c => c.status !== 'ok') : cat.checks;
+      if (checks.length === 0) return '';
+      const ok = cat.checks.filter(c => c.status === 'ok').length;
+      const warn = cat.checks.filter(c => c.status === 'warn').length;
+      const act = cat.checks.filter(c => c.status === 'action').length;
+      const openAttr = (act > 0 || warn > 0 || currentFilter === 'issues') ? 'open' : '';
+      return `
+        <details ${openAttr}>
+          <summary>
+            <span class="sum-title">${esc(cat.title)}</span>
+            <span class="sum-counts">
+              ${act ? `<span class="badge action">${act} ação</span>` : ''}
+              ${warn ? `<span class="badge warn">${warn} aviso</span>` : ''}
+              <span class="badge ok">${ok} ok</span>
+            </span>
+          </summary>
+          <div class="checks-wrap">
+            ${checks.map(c => `
+              <div class="check-row ${esc(c.status)}">
+                <div><span class="badge ${esc(c.status)}">${c.status === 'ok' ? 'OK' : (c.status === 'warn' ? 'Aviso' : 'Ação')}</span></div>
+                <div>
+                  <div class="check-title">${esc(c.title)}</div>
+                  <div class="check-detail">${esc(c.detail)}</div>
+                  ${c.fix ? `<div class="check-fix">${esc(c.fix)}</div>` : ''}
+                </div>
+                <div class="check-right">
+                  <div class="check-val num">${esc(c.value)}</div>
+                  ${c.fixAction ? `<button type="button" class="mini" data-fix="${esc(c.fixAction)}">${esc(FIX_LABELS[c.fixAction] || 'Ação')}</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </details>
+      `;
+    }).join('');
+    syncToggleAll();
+  }
+
+  function syncToggleAll() {
+    const btn = document.querySelector('[data-toggle-all]');
+    const items = document.querySelectorAll('#categories-accordion > details');
+    const allOpen = items.length > 0 && Array.prototype.every.call(items, d => d.open);
+    btn.setAttribute('aria-expanded', String(allOpen));
+  }
+
+  // ===== Render Games & FPS =====
+  function buildFpsSvg(sessionsChrono) {
+    const w = 780, h = 230;
+    const pad = { t: 18, r: 22, b: 36, l: 46 };
+    const iw = w - pad.l - pad.r;
+    const ih = h - pad.t - pad.b;
+
+    const maxVal = Math.max(400, ...sessionsChrono.map(s => s.maxFps));
+    const minVal = Math.max(0, Math.floor((Math.min(180, ...sessionsChrono.map(s => s.minFps)) - 20) / 50) * 50);
+    const yMax = Math.ceil((maxVal + 20) / 50) * 50;
+    const y = v => pad.t + ih - ((v - minVal) / (yMax - minVal)) * ih;
+    const n = sessionsChrono.length;
+    const x = i => n === 1 ? pad.l + iw / 2 : pad.l + (iw / (n - 1)) * i;
+    const stepBar = Math.min(28, Math.max(12, Math.floor((iw / Math.max(n, 1)) * 0.42)));
+
+    const gridTicks = [];
+    for (let v = minVal; v <= yMax; v += 100) gridTicks.push(v);
+
+    const gridLines = gridTicks.map(v => `
+      <line x1="${pad.l}" y1="${y(v).toFixed(1)}" x2="${w - pad.r}" y2="${y(v).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
+      <text x="${pad.l - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--muted)">${v}</text>
+    `).join('');
+
+    const refLines = [240, 300].filter(v => v >= minVal && v <= yMax).map(v => `
+      <line x1="${pad.l}" y1="${y(v).toFixed(1)}" x2="${w - pad.r}" y2="${y(v).toFixed(1)}" stroke="${v === 300 ? 'var(--ok)' : 'var(--warn)'}" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.7"/>
+      <text x="${w - pad.r - 2}" y="${(y(v) - 4).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="${v === 300 ? 'var(--ok)' : 'var(--warn)'}">${v} FPS</text>
+    `).join('');
+
+    const polyline = sessionsChrono.map((s, i) => `${x(i).toFixed(1)},${y(s.avgFps).toFixed(1)}`).join(' ');
+
+    const barsAndDots = sessionsChrono.map((s, i) => {
+      const cx = x(i);
+      const yTop = y(s.maxFps);
+      const yBot = y(s.minFps);
+      const yAvg = y(s.avgFps);
+      const shortLbl = s.shortDate.split(' ')[0];
+      return `
+        <g>
+          <title>${esc(s.date)} · ${s.rounds} rounds&#10;Médio: ${s.avgFps} FPS | Min: ${s.minFps} | Max: ${s.maxFps}&#10;>=300 FPS: ${s.pct300}% | GPU: ${s.avgGpuMs} ms</title>
+          <rect x="${(cx - stepBar / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${stepBar}" height="${Math.max(4, yBot - yTop).toFixed(1)}" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1"/>
+          <circle cx="${cx.toFixed(1)}" cy="${yAvg.toFixed(1)}" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+          <text x="${cx.toFixed(1)}" y="${(yAvg - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text)">${s.avgFps}</text>
+          <text x="${cx.toFixed(1)}" y="${h - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(shortLbl)}</text>
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <svg class="fps-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gráfico de FPS médio, mínimo e máximo por sessão">
+        ${gridLines}
+        ${refLines}
+        ${n > 1 ? `<polyline points="${polyline}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+        ${barsAndDots}
+      </svg>
+    `;
+  }
+
+  function renderIssuesList(issues, okText) {
+    if (!issues || issues.length === 0) {
+      return `<div class="game-ok-note">${esc(okText)}</div>`;
+    }
+    return `<div class="game-issues">${issues.map(t => `<div class="game-issue">${esc(t)}</div>`).join('')}</div>`;
+  }
+
+  function renderGames(data) {
+    const games = data.games || {};
+    const sessions = games.valorantSessions || [];
+    const detected = games.detectedGames || [];
+    const valCfg = games.valorantConfig;
+    const cs2 = games.cs2 || { installed: false, issues: [] };
+    const lol = games.lol || { installed: false, issues: [] };
+    const mc = games.minecraft || { installed: false, issues: [], perfMods: [] };
+
+    const trackedCount = [games.valorantInstalled, cs2.installed, lol.installed, mc.installed].filter(Boolean).length;
+    document.getElementById('tab-cnt-games').textContent = sessions.length || trackedCount || detected.length;
+
+    const parts = [];
+
+    // Game filter pills
+    const pills = [
+      ['all', 'Todos os jogos', true],
+      ['valorant', 'VALORANT', Boolean(games.valorantInstalled)],
+      ['cs2', 'CS2', Boolean(cs2.installed)],
+      ['lol', 'League of Legends', Boolean(lol.installed)],
+      ['minecraft', 'Minecraft', Boolean(mc.installed)]
+    ];
+    parts.push(`
+      <div class="games-pills" role="group" aria-label="Filtrar jogo">
+        ${pills.map(([id, label, on]) => `
+          <button type="button" class="game-pill ${selectedGame === id ? 'active' : ''}" data-game-pill="${id}">
+            ${id === 'all' ? '' : `<span class="pill-dot ${on ? 'on' : ''}"></span>`}
+            ${esc(label)}
+          </button>
+        `).join('')}
+      </div>
+    `);
+
+    const showVal = selectedGame === 'all' || selectedGame === 'valorant';
+    const showCs2 = selectedGame === 'all' || selectedGame === 'cs2';
+    const showLol = selectedGame === 'all' || selectedGame === 'lol';
+    const showMc  = selectedGame === 'all' || selectedGame === 'minecraft';
+
+    if (showVal) {
+      if (sessions.length > 0) {
+        const avgAll = Math.round(sessions.reduce((a, s) => a + s.avgFps, 0) / sessions.length);
+        const latest = sessions[0];
+        const maxEver = Math.max(...sessions.map(s => s.maxFps));
+        const minLatest = latest.minFps;
+        const pct300Avg = (sessions.reduce((a, s) => a + s.pct300, 0) / sessions.length).toFixed(1);
+        const gpuAvg = (sessions.reduce((a, s) => a + s.avgGpuMs, 0) / sessions.length).toFixed(1);
+
+        parts.push(`
+          <div class="kpi-grid">
+            <div class="card kpi">
+              <div class="kpi-k">Média (${sessions.length} sessões)</div>
+              <div class="kpi-v num" style="color:var(--accent)">${avgAll}</div>
+              <div class="kpi-sub">FPS médio geral</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-k">Última sessão</div>
+              <div class="kpi-v num">${latest.avgFps}</div>
+              <div class="kpi-sub">${esc(latest.shortDate)}</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-k">Mínimo recente</div>
+              <div class="kpi-v num">${minLatest}</div>
+              <div class="kpi-sub">Pior round da sessão</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-k">Pico máximo</div>
+              <div class="kpi-v num" style="color:var(--ok)">${maxEver}</div>
+              <div class="kpi-sub">Melhor round salvo</div>
+            </div>
+            <div class="card kpi">
+              <div class="kpi-k">Frames ≥ 300 FPS</div>
+              <div class="kpi-v num">${pct300Avg}%</div>
+              <div class="kpi-sub">GPU média ${gpuAvg} ms</div>
+            </div>
+          </div>
+        `);
+
+        const chrono = [...sessions].reverse();
+        parts.push(`
+          <div class="card section-card">
+            <div class="chart-head">
+              <h2 style="margin:0;">Evolução de FPS — VALORANT (últimas ${sessions.length} sessões)</h2>
+              <div class="chart-legend">
+                <span><span class="leg-dot" style="background:var(--accent)"></span>Média</span>
+                <span><span class="leg-bar"></span>Faixa Min–Max</span>
+                <span><span class="leg-dot" style="background:var(--warn)"></span>240 FPS</span>
+                <span><span class="leg-dot" style="background:var(--ok)"></span>300 FPS</span>
+              </div>
+            </div>
+            <div class="chart-wrap">${buildFpsSvg(chrono)}</div>
+          </div>
+        `);
+
+        parts.push(`
+          <div class="card section-card" style="padding: 14px 16px 8px;">
+            <h2>Histórico de Sessões — VALORANT</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th class="text-right">Rounds</th>
+                    <th class="text-right">Médio</th>
+                    <th class="text-right">Mínimo</th>
+                    <th class="text-right">Máximo</th>
+                    <th class="text-right">≥ 240 FPS</th>
+                    <th class="text-right">≥ 300 FPS</th>
+                    <th class="text-right">GPU ms</th>
+                    <th class="text-right">CPU %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${sessions.map(s => `
+                    <tr>
+                      <td class="num">${esc(s.date)}</td>
+                      <td class="text-right num">${s.rounds}</td>
+                      <td class="text-right num"><strong>${s.avgFps}</strong></td>
+                      <td class="text-right num">${s.minFps}</td>
+                      <td class="text-right num">${s.maxFps}</td>
+                      <td class="text-right num">${s.pct240}%</td>
+                      <td class="text-right num"><span class="badge ${s.pct300 >= 50 ? 'ok' : (s.pct300 >= 25 ? 'warn' : 'neutral')}">${s.pct300}%</span></td>
+                      <td class="text-right num">${s.avgGpuMs}</td>
+                      <td class="text-right num">${s.avgSysCpu}%</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `);
+      } else if (selectedGame === 'valorant' || games.valorantInstalled) {
+        parts.push(`
+          <div class="card section-card empty">
+            <strong>Nenhum histórico de FPS do VALORANT encontrado neste PC.</strong><br>
+            ${games.valorantInstalled ? 'Jogue uma partida para gerar logs de telemetria em %LOCALAPPDATA%\\VALORANT\\Saved\\Logs.' : 'VALORANT não detectado neste computador.'}
+          </div>
+        `);
+      }
+
+      if (valCfg) {
+        parts.push(`
+          <div class="card section-card">
+            <div class="game-card-head">
+              <h2>VALORANT — Configurações</h2>
+              <span class="badge ok">Instalado</span>
+            </div>
+            <div class="specs-grid">
+              <div class="spec">
+                <div class="spec-k">Limite de FPS</div>
+                <div class="spec-v">${esc(valCfg.fpsLimit)} <span class="badge ${valCfg.isCapped ? 'warn' : 'ok'}" style="margin-left:6px">${valCfg.isCapped ? 'Limitado' : 'OK'}</span></div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Raw Input Buffer</div>
+                <div class="spec-v">${valCfg.rawInputBuffer ? 'Ligado' : 'Desligado'} <span class="badge ${valCfg.rawInputBuffer ? 'ok' : 'warn'}" style="margin-left:6px">${valCfg.rawInputBuffer ? 'OK' : 'Recomendado ligar'}</span></div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">NVIDIA Reflex</div>
+                <div class="spec-v">${esc(valCfg.reflex)}</div>
+              </div>
+            </div>
+          </div>
+        `);
+      }
+    }
+
+    if (showCs2) {
+      if (cs2.installed) {
+        parts.push(`
+          <div class="card section-card">
+            <div class="game-card-head">
+              <h2>Counter-Strike 2 (CS2)</h2>
+              <span class="badge ok">Instalado</span>
+            </div>
+            <div class="specs-grid">
+              <div class="spec">
+                <div class="spec-k">Resolução</div>
+                <div class="spec-v num">${esc(cs2.res)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Modo de Tela</div>
+                <div class="spec-v">${esc(cs2.mode)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">VSync</div>
+                <div class="spec-v">${cs2.vsync ? 'Ligado' : 'Desligado'} <span class="badge ${cs2.vsync ? 'warn' : 'ok'}" style="margin-left:6px">${cs2.vsync ? 'Input lag' : 'OK'}</span></div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">MSAA</div>
+                <div class="spec-v num">${esc(cs2.msaa)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">NVIDIA Reflex</div>
+                <div class="spec-v">${esc(cs2.reflex)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">fps_max</div>
+                <div class="spec-v num">${esc(cs2.fpsMax)}</div>
+              </div>
+            </div>
+            ${renderIssuesList(cs2.issues, 'Configurações de vídeo do CS2 estão ótimas para jogo competitivo.')}
+          </div>
+        `);
+      } else if (selectedGame === 'cs2') {
+        parts.push(`<div class="card section-card empty"><strong>CS2 não detectado neste PC.</strong></div>`);
+      }
+    }
+
+    if (showLol) {
+      if (lol.installed) {
+        parts.push(`
+          <div class="card section-card">
+            <div class="game-card-head">
+              <h2>League of Legends (LoL)</h2>
+              <span class="badge ok">Instalado</span>
+            </div>
+            <div class="specs-grid">
+              <div class="spec">
+                <div class="spec-k">Modo de Tela</div>
+                <div class="spec-v">${esc(lol.mode)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">VSync</div>
+                <div class="spec-v">${lol.vsync ? 'Ligado' : 'Desligado'} <span class="badge ${lol.vsync ? 'warn' : 'ok'}" style="margin-left:6px">${lol.vsync ? 'Input lag' : 'OK'}</span></div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Limite de FPS</div>
+                <div class="spec-v num">${esc(lol.frameCap)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">DX9 Legado</div>
+                <div class="spec-v">${lol.dx9Legacy ? 'Ativo' : 'Desativado'}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Logs recentes</div>
+                <div class="spec-v num">${lol.matches} partida(s)</div>
+              </div>
+            </div>
+            ${renderIssuesList(lol.issues, 'Configurações do League of Legends estão bem ajustadas.')}
+          </div>
+        `);
+      } else if (selectedGame === 'lol') {
+        parts.push(`<div class="card section-card empty"><strong>League of Legends não detectado neste PC.</strong><br>Quando instalado em <code>Riot Games\\League of Legends</code>, as configs e dicas aparecerão aqui.</div>`);
+      }
+    }
+
+    if (showMc) {
+      if (mc.installed) {
+        const editions = [mc.java ? 'Java' : null, mc.bedrock ? 'Bedrock' : null].filter(Boolean).join(' + ');
+        const modsTxt = (mc.perfMods && mc.perfMods.length > 0) ? mc.perfMods.join(', ') : 'Nenhum detectado';
+        parts.push(`
+          <div class="card section-card">
+            <div class="game-card-head">
+              <h2>Minecraft (${esc(editions)})</h2>
+              <span class="badge ok">Instalado</span>
+            </div>
+            <div class="specs-grid">
+              <div class="spec">
+                <div class="spec-k">VSync</div>
+                <div class="spec-v">${mc.vsync ? 'Ligado' : 'Desligado'} <span class="badge ${mc.vsync ? 'warn' : 'ok'}" style="margin-left:6px">${mc.vsync ? 'Limitando' : 'OK'}</span></div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Max FPS</div>
+                <div class="spec-v num">${esc(mc.maxFps)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Render Distance</div>
+                <div class="spec-v num">${mc.renderDistance > 0 ? mc.renderDistance + ' chunks' : 'Padrão'}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Tela Cheia (res)</div>
+                <div class="spec-v num">${esc(mc.fullscreenRes)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">Mods de FPS</div>
+                <div class="spec-v">${esc(modsTxt)}</div>
+              </div>
+              <div class="spec">
+                <div class="spec-k">RAM JVM (-Xmx)</div>
+                <div class="spec-v num">${esc(mc.jvmRam)}</div>
+              </div>
+            </div>
+            ${renderIssuesList(mc.issues, 'Configurações do Minecraft estão equilibradas para ótimo FPS.')}
+          </div>
+        `);
+      } else if (selectedGame === 'minecraft') {
+        parts.push(`<div class="card section-card empty"><strong>Minecraft não detectado neste PC.</strong></div>`);
+      }
+    }
+
+    if (selectedGame === 'all' && detected.length > 0) {
+      parts.push(`
+        <div class="card section-card">
+          <h2>Todos os Jogos Detectados neste PC (${detected.length})</h2>
+          <div class="games-grid">
+            ${detected.map(g => `
+              <div class="game-tile">
+                <div class="game-tile-name">${esc(g.name)}</div>
+                <div class="game-tile-plat">${esc(g.platform)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    document.getElementById('games-content').innerHTML = parts.join('');
+  }
+
+  // ===== Render Apps & Limpeza =====
+  function syncAppsSummary() {
+    const apps = (lastData && lastData.runningApps) || [];
+    let closeCnt = 0, closeMb = 0, lowerCnt = 0;
+    for (const a of apps) {
+      const ch = appChoices.get(a.name) || 'keep';
+      if (ch === 'close') { closeCnt++; closeMb += a.ramMb; }
+      else if (ch === 'lower') { lowerCnt++; }
+    }
+    const el = document.getElementById('apps-summary');
+    if (closeCnt === 0 && lowerCnt === 0) {
+      el.innerHTML = 'Nenhum app marcado. Escolha <strong>Rebaixar</strong> ou <strong>Fechar</strong> abaixo.';
+    } else {
+      el.innerHTML = `<strong>${closeCnt}</strong> app(s) para fechar (~<strong>${closeMb} MB</strong> a liberar) · <strong>${lowerCnt}</strong> para rebaixar prioridade`;
+    }
+  }
+
+  function renderApps(data, resetChoices) {
+    const apps = data.runningApps || [];
+    document.getElementById('tab-cnt-apps').textContent = apps.length;
+
+    if (resetChoices || appChoices.size === 0) {
+      appChoices.clear();
+      for (const a of apps) appChoices.set(a.name, a.suggestedAction || 'keep');
+    } else {
+      const names = new Set(apps.map(a => a.name));
+      for (const k of [...appChoices.keys()]) {
+        if (!names.has(k)) appChoices.delete(k);
+      }
+      for (const a of apps) {
+        if (!appChoices.has(a.name)) appChoices.set(a.name, a.suggestedAction || 'keep');
+      }
+    }
+
+    const tbody = document.getElementById('apps-tbody');
+    const empty = document.getElementById('apps-empty');
+    if (apps.length === 0) {
+      tbody.innerHTML = '';
+      empty.classList.remove('hidden');
+      syncAppsSummary();
+      return;
+    }
+    empty.classList.add('hidden');
+    tbody.innerHTML = apps.map(a => {
+      const ch = appChoices.get(a.name) || 'keep';
+      const inst = a.count > 1 ? ` · ${a.count} processos` : '';
+      return `
+        <tr data-app="${esc(a.name)}">
+          <td>
+            <div class="app-name">${esc(a.label)}</div>
+            <div class="app-proc">${esc(a.name)}.exe${inst}${a.cpuSec > 0 ? ` · CPU ${a.cpuSec}s` : ''}</div>
+          </td>
+          <td><span class="badge neutral">${esc(a.category)}</span></td>
+          <td class="text-right num"><strong>${a.ramMb} MB</strong></td>
+          <td class="text-right">
+            <div class="seg" role="group" aria-label="Ação para ${esc(a.label)}">
+              <button type="button" class="${ch === 'keep' ? 'active keep' : ''}" data-app-act="keep" data-app-name="${esc(a.name)}">Manter</button>
+              <button type="button" class="${ch === 'lower' ? 'active lower' : ''}" data-app-act="lower" data-app-name="${esc(a.name)}">Rebaixar</button>
+              <button type="button" class="${ch === 'close' ? 'active close' : ''}" data-app-act="close" data-app-name="${esc(a.name)}">Fechar</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+    syncAppsSummary();
+  }
+
+  document.getElementById('btn-apps-rec').addEventListener('click', () => {
+    if (!lastData) return;
+    renderApps(lastData, true);
+  });
+  document.getElementById('btn-apps-clear').addEventListener('click', () => {
+    if (!lastData) return;
+    for (const a of (lastData.runningApps || [])) appChoices.set(a.name, 'keep');
+    renderApps(lastData, false);
+  });
+  document.getElementById('btn-apps-apply').addEventListener('click', () => {
+    if (!lastData) return;
+    const close = [];
+    const lower = [];
+    for (const a of (lastData.runningApps || [])) {
+      const ch = appChoices.get(a.name) || 'keep';
+      if (ch === 'close') close.push(a.name);
+      else if (ch === 'lower') lower.push(a.name);
+    }
+    const highPower = document.getElementById('chk-high-power').checked;
+    if (close.length === 0 && lower.length === 0 && !highPower) {
+      showToast('Selecione ao menos um app ou o plano de energia.');
+      return;
+    }
+    document.getElementById('btn-apps-apply').disabled = true;
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = true;
+    scanBtn.textContent = 'Aplicando...';
+    mascotSay('Tsc... segura aqui! Estou limpando isso e já reanaliso seu PC.', 'pout', true);
+    post({ cmd: 'manage_apps', close, lower, high_power: highPower });
+  });
+
+  // ===== Main render =====
+  function render(data) {
+    stopScanLines();
+    lastData = data;
+    document.getElementById('loading-view').classList.add('hidden');
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = false;
+    scanBtn.textContent = 'Analisar PC';
+    document.getElementById('btn-copy').disabled = false;
+    document.getElementById('btn-export').disabled = false;
+    document.getElementById('btn-apps-apply').disabled = false;
+
+    renderOverview(data);
+    renderGames(data);
+    renderApps(data, false);
+    switchTab(currentTab, false);
+  }
+
+  // ===== Event bindings =====
+  document.getElementById('btn-scan').addEventListener('click', startScan);
+  document.getElementById('btn-copy').addEventListener('click', () => {
+    if (lastData) post({ cmd: 'copy', text: buildTextReport(lastData, true) });
+  });
+  document.getElementById('btn-export').addEventListener('click', () => {
+    if (lastData) post({ cmd: 'export', text: buildTextReport(lastData, false) });
+  });
+
+  function buildBugHeader(note) {
+    const lines = [];
+    lines.push(`Versão: PC Pulse v2.3.0`);
+    if (note && note.trim()) {
+      lines.push(`Relato do usuário: ${note.trim()}`);
+    } else {
+      lines.push(`Relato do usuário: (não informado)`);
+    }
+    if (lastData && lastData.specs) {
+      const s = lastData.specs;
+      lines.push(`Specs: ${s.cpu} (${s.cpuCores}) | ${s.gpu} (Driver ${s.gpuDriver}) | ${s.ram}`);
+      lines.push(`Placa/BIOS: ${s.motherboard} · ${s.bios} | OS: ${s.os}`);
+      lines.push(`Score: ${lastData.score}/100 (Nota ${lastData.grade}) | OK=${lastData.counts.ok} Warn=${lastData.counts.warn} Act=${lastData.counts.action}`);
+      if (lastData.meta) {
+        lines.push(`PowerShell: ${lastData.meta.psVersion} | Admin: ${lastData.meta.isAdmin} | Scan: ${lastData.meta.durationMs} ms`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function setupLightDismiss(dlg) {
+    if ('closedBy' in HTMLDialogElement.prototype) return;
+    const outside = (e, d) => {
+      const r = d.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dlg.addEventListener('pointerdown', e => { pressedOutside = outside(e, dlg); });
+    dlg.addEventListener('pointerup', e => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
+  }
+
+  const optDlg = document.getElementById('opt-dialog');
+  document.getElementById('btn-open-opt').addEventListener('click', () => optDlg.showModal());
+  optDlg.addEventListener('close', () => { optDlg.returnValue = ''; });
+  setupLightDismiss(optDlg);
+
+  const logsDlg = document.getElementById('logs-dialog');
+  document.getElementById('btn-open-logs').addEventListener('click', () => {
+    document.getElementById('logs-preview').textContent = 'Carregando logs...';
+    logsDlg.showModal();
+    post({ cmd: 'get_logs' });
+  });
+  logsDlg.addEventListener('close', () => { logsDlg.returnValue = ''; });
+  setupLightDismiss(logsDlg);
+
+  document.getElementById('btn-logs-refresh').addEventListener('click', () => {
+    post({ cmd: 'get_logs' });
+  });
+  document.getElementById('btn-logs-folder').addEventListener('click', () => {
+    post({ cmd: 'open_logs_dir' });
+  });
+  document.getElementById('btn-logs-export').addEventListener('click', () => {
+    const note = document.getElementById('bug-note').value;
+    post({ cmd: 'export_bug_report', text: buildBugHeader(note) });
+  });
+  document.getElementById('btn-logs-discord').addEventListener('click', () => {
+    const note = document.getElementById('bug-note').value;
+    const header = '**PC Pulse v2.3 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
+    const footer = '\n```';
+    const maxLogLen = Math.max(200, 1900 - header.length - footer.length);
+    let tail = lastLogsText || '(sem logs)';
+    if (tail.length > maxLogLen) {
+      tail = '...[cortado]\n' + tail.slice(tail.length - maxLogLen + 15);
+    }
+    post({ cmd: 'copy', text: header + tail + footer });
+  });
+
+  document.addEventListener('click', e => {
+    const gamePill = e.target.closest('[data-game-pill]');
+    if (gamePill) {
+      selectedGame = gamePill.getAttribute('data-game-pill');
+      if (lastData) renderGames(lastData);
+      return;
+    }
+    const appActBtn = e.target.closest('[data-app-act]');
+    if (appActBtn) {
+      const name = appActBtn.getAttribute('data-app-name');
+      const act = appActBtn.getAttribute('data-app-act');
+      appChoices.set(name, act);
+      const seg = appActBtn.closest('.seg');
+      seg.querySelectorAll('button').forEach(b => {
+        const bAct = b.getAttribute('data-app-act');
+        b.className = bAct === act ? `active ${bAct}` : '';
+      });
+      syncAppsSummary();
+      return;
+    }
+    const fixBtn = e.target.closest('[data-fix]');
+    if (fixBtn) {
+      triggerFix(fixBtn.getAttribute('data-fix'));
+      return;
+    }
+    const chip = e.target.closest('[data-filter]');
+    if (chip) {
+      currentFilter = chip.getAttribute('data-filter');
+      document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === chip));
+      renderCategories();
+      return;
+    }
+    if (e.target.closest('[data-toggle-all]')) {
+      const items = document.querySelectorAll('#categories-accordion > details');
+      const expand = e.target.closest('[data-toggle-all]').getAttribute('aria-expanded') !== 'true';
+      for (const d of items) d.open = expand;
+      syncToggleAll();
+    }
+  });
+
+  document.addEventListener('toggle', e => {
+    if (e.target.matches('#categories-accordion > details')) syncToggleAll();
+  }, { capture: true });
+
+  // Callbacks from Rust host
+  window.__onScanResult = function (jsonStr) {
+    try {
+      const data = JSON.parse(jsonStr);
+      render(data);
+    } catch (err) {
+      stopScanLines();
+      document.getElementById('loading-view').classList.add('hidden');
+      const scanBtn = document.getElementById('btn-scan');
+      scanBtn.disabled = false;
+      scanBtn.textContent = 'Analisar PC';
+      mascotSay('Cuida direito dele agora! Eu não vou vir toda hora salvar a sua pele... m-mas, se der erro de novo, talvez eu ajude.', 'pout', false);
+      showToast('Erro ao ler dados da análise: ' + err.message);
+    }
+  };
+  window.__onScanError = function (msg) {
+    stopScanLines();
+    document.getElementById('loading-view').classList.add('hidden');
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = false;
+    scanBtn.textContent = 'Analisar PC';
+    mascotSay('Cuida direito dele agora! Eu não vou vir toda hora salvar a sua pele... m-mas, se der erro de novo, talvez eu ajude.', 'pout', false);
+    showToast('Erro na análise: ' + msg);
+  };
+  window.__onToast = function (msg) {
+    showToast(msg);
+    const scanBtn = document.getElementById('btn-scan');
+    if (scanBtn.textContent === 'Aplicando...') {
+      stopScanLines();
+      scanBtn.disabled = false;
+      scanBtn.textContent = 'Analisar PC';
+      mascotSay(MASCOT_LINES.care.text, MASCOT_LINES.care.pose, false);
+    }
+    document.getElementById('btn-apps-apply').disabled = false;
+  };
+  window.__onAppsApplied = function (msg) {
+    showToast(msg + ' Reanalisando...');
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = true;
+    scanBtn.textContent = 'Reanalisando...';
+    holdMascotUntil = Date.now() + 7000;
+    mascotSay(MASCOT_LINES.done.text, MASCOT_LINES.done.pose, false);
+  };
+  window.__onFixDone = function (msg) {
+    showToast(msg);
+    const scanBtn = document.getElementById('btn-scan');
+    scanBtn.disabled = true;
+    scanBtn.textContent = 'Reanalisando...';
+    holdMascotUntil = Date.now() + 7000;
+    mascotSay(MASCOT_LINES.done.text, MASCOT_LINES.done.pose, false);
+  };
+  window.__onLogsLoaded = function (jsonStr) {
+    try {
+      const payload = JSON.parse(jsonStr);
+      lastLogsText = payload.content || '';
+      document.getElementById('logs-path').textContent = 'Arquivo: ' + (payload.path || '');
+      const pre = document.getElementById('logs-preview');
+      pre.textContent = lastLogsText || 'Nenhum log registrado ainda.';
+      pre.scrollTop = pre.scrollHeight;
+    } catch (err) {
+      document.getElementById('logs-preview').textContent = 'Erro ao exibir logs: ' + err.message;
+    }
+  };
+
+  document.getElementById('btn-check-update').addEventListener('click', () => {
+    const btn = document.getElementById('btn-check-update');
+    btn.disabled = true;
+    btn.textContent = 'Verificando...';
+    post({ cmd: 'check_update', manual: true });
+  });
+  document.getElementById('btn-update-now').addEventListener('click', () => {
+    if (!pendingUpdate || !pendingUpdate.downloadUrl) return;
+    const btn = document.getElementById('btn-update-now');
+    btn.disabled = true;
+    btn.textContent = 'Baixando v' + pendingUpdate.latest + '...';
+    showToast('Baixando atualização do GitHub...');
+    post({
+      cmd: 'apply_update',
+      url: pendingUpdate.downloadUrl,
+      sha_url: pendingUpdate.shaUrl || '',
+      version: pendingUpdate.latest || ''
+    });
+  });
+  document.getElementById('btn-update-github').addEventListener('click', () => {
+    if (pendingUpdate && pendingUpdate.releaseUrl) {
+      post({ cmd: 'open_url', url: pendingUpdate.releaseUrl });
+    }
+  });
+  document.getElementById('btn-update-dismiss').addEventListener('click', () => {
+    document.getElementById('update-banner').classList.add('hidden');
+  });
+
+  window.__onUpdateResult = function (jsonStr) {
+    const chkBtn = document.getElementById('btn-check-update');
+    chkBtn.disabled = false;
+    chkBtn.textContent = 'Verificar atualizações';
+    try {
+      const info = JSON.parse(jsonStr);
+      if (info.hasUpdate) {
+        pendingUpdate = info;
+        document.getElementById('update-heading').textContent = `PC Pulse v${info.latest} disponível (atual: v${info.current})`;
+        const notesEl = document.getElementById('update-notes');
+        if (info.notes) {
+          notesEl.textContent = info.notes.replace(/\r?\n/g, ' · ').slice(0, 180);
+          notesEl.classList.remove('hidden');
+        } else {
+          notesEl.classList.add('hidden');
+        }
+        const nowBtn = document.getElementById('btn-update-now');
+        nowBtn.disabled = false;
+        nowBtn.textContent = 'Atualizar agora';
+        document.getElementById('update-banner').classList.remove('hidden');
+        holdMascotUntil = Date.now() + 9000;
+        mascotSay(`Hmph. Saiu versão nova (v${info.latest})... atualiza logo antes que eu perca a paciência!`, 'pout', false);
+      } else if (info.manual) {
+        if (info.status === 'no_release') {
+          showToast('Nenhuma release publicada no GitHub ainda.');
+        } else if (info.status === 'offline') {
+          showToast('Sem conexão com o GitHub no momento.');
+        } else {
+          showToast(`Você já está na versão mais recente (v${info.current}).`);
+        }
+      }
+    } catch (err) {
+      if (err) sendJsError('UpdateResult parse: ' + err.message);
+    }
+  };
+  window.__onUpdateError = function (msg) {
+    const nowBtn = document.getElementById('btn-update-now');
+    nowBtn.disabled = false;
+    nowBtn.textContent = 'Atualizar agora';
+    showToast('Erro na atualização: ' + msg);
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(startScan, 150);
+    setTimeout(() => post({ cmd: 'check_update', manual: false }), 1800);
+  });
+})();
+</script>
+</body>
+</html>

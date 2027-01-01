@@ -1,0 +1,26 @@
+[package]
+name = "pc-pulse"
+version = "2.3.0"
+edition = "2021"
+description = "Analisador e otimizador leve para PC Gaming (Windows 10/11)"
+
+[[bin]]
+name = "PCPulse"
+path = "src/main.rs"
+
+[[bin]]
+name = "PCPulse_Setup"
+path = "src/setup.rs"
+
+[dependencies]
+tao = "0.32"
+wry = "0.50"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

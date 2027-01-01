@@ -1,0 +1,58 @@
+name: Release PC Pulse
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build PCPulse
+        run: cargo build --release --locked --bin PCPulse
+
+      - name: Build PCPulse_Setup
+        run: cargo build --release --locked --bin PCPulse_Setup
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $lines = @()
+          foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
+            $hash = (Get-FileHash "target/release/$bin" -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $bin"
+          }
+          [System.IO.File]::WriteAllText(
+            "$PWD/SHA256SUMS.txt",
+            ($lines -join "`n") + "`n",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          Get-Content SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if (-not $tag -or -not $tag.StartsWith('v')) {
+            $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+            $tag = "v$ver"
+          }
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag target/release/PCPulse.exe target/release/PCPulse_Setup.exe SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag target/release/PCPulse.exe target/release/PCPulse_Setup.exe SHA256SUMS.txt --title "PC Pulse $tag" --generate-notes
+          }
