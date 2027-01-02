@@ -20,6 +20,10 @@
   const prefs = (window.__PCPULSE_PREFS && typeof window.__PCPULSE_PREFS === 'object') ? window.__PCPULSE_PREFS : {};
   prefs.fpsGoals = Object.assign({}, DEFAULT_FPS_GOALS, (prefs.fpsGoals && typeof prefs.fpsGoals === 'object') ? prefs.fpsGoals : {});
   if (!Array.isArray(prefs.selectedGames)) prefs.selectedGames = null;
+  prefs.mascotMode = (prefs.mascotMode === 'pro') ? 'pro' : 'tsundere';
+  if (typeof prefs.lastScore !== 'number' || isNaN(prefs.lastScore)) prefs.lastScore = null;
+  if (typeof prefs.lastGrade !== 'string') prefs.lastGrade = null;
+  if (typeof prefs.scanCount !== 'number' || isNaN(prefs.scanCount)) prefs.scanCount = 0;
 
   const state = {
     lastData: null,
@@ -87,6 +91,7 @@
       }
       if (prefs.mascotHidden) localStorage.setItem('pcpulse-mascot-hidden', '1');
       else localStorage.removeItem('pcpulse-mascot-hidden');
+      localStorage.setItem('pcpulse-mascot-mode', prefs.mascotMode);
       for (const k of Object.keys(prefs.fpsGoals || {})) {
         localStorage.setItem('pcpulse-fps-goal-' + k, String(prefs.fpsGoals[k]));
       }

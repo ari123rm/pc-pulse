@@ -94,11 +94,11 @@ fn js_call(fn_name: &str, arg: &str) -> String {
 }
 
 fn run_self_test() -> ! {
-    let semver_ok = is_newer_version("v3.1.0", APP_VERSION)
+    let semver_ok = is_newer_version("v3.2.0", APP_VERSION)
         && !is_newer_version(APP_VERSION, APP_VERSION)
-        && !is_newer_version("2.5.1", APP_VERSION)
+        && !is_newer_version("3.0.0", APP_VERSION)
         && is_newer_version("v4.0.0", APP_VERSION)
-        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.1.0/PCPulse.exe"))
+        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.2.0/PCPulse.exe"))
         && !allowed_release_url("https://evil.example/PCPulse.exe");
     if !semver_ok {
         eprintln!("SELF_TEST_FAIL: OTA semver/url validation failed");
@@ -131,14 +131,31 @@ fn run_self_test() -> ! {
                 && v["specsFull"]["gpus"].as_array().map(|a| !a.is_empty()).unwrap_or(false);
             let val_net_count = v["valorantNet"].as_array().map(|a| a.len()).unwrap_or(0);
             let mut physical_info_ok = true;
+            let mut hags_summary = String::from("missing");
+            let mut fast_start_summary = String::from("missing");
             if let Some(cats) = v["categories"].as_array() {
                 for cat in cats {
                     if let Some(checks) = cat["checks"].as_array() {
                         for c in checks {
                             let id = c["id"].as_str().unwrap_or("");
                             let st = c["status"].as_str().unwrap_or("");
-                            if matches!(id, "ram_channel" | "ram_kits" | "mon_hz" | "mon_mixed" | "net_type")
-                                && (st == "warn" || st == "action")
+                            let val = c["value"].as_str().unwrap_or("");
+                            if id == "hags" {
+                                hags_summary = format!("{st}:{val}");
+                            } else if id == "fast_startup" {
+                                fast_start_summary = format!("{st}:{val}");
+                            }
+                            if matches!(
+                                id,
+                                "ram_channel"
+                                    | "ram_kits"
+                                    | "mon_hz"
+                                    | "mon_mixed"
+                                    | "net_type"
+                                    | "mouse_sens"
+                                    | "vrr_mpo"
+                                    | "visual_dwm"
+                            ) && (st == "warn" || st == "action")
                             {
                                 physical_info_ok = false;
                             }
@@ -157,6 +174,9 @@ fn run_self_test() -> ! {
             println!(
                 "SELF_TEST_OK version={} score={} grade={} ok={} warn={} action={} total={} utf8_clean=true log_file_ok={log_ok} ps_warnings={ps_warnings}",
                 v["version"], v["score"], v["grade"], v["counts"]["ok"], v["counts"]["warn"], v["counts"]["action"], v["counts"]["total"]
+            );
+            println!(
+                "hags=[{hags_summary}] fast_startup=[{fast_start_summary}]"
             );
             println!(
                 "score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok} game_scores_ok={game_scores_ok}"

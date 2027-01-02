@@ -1,6 +1,6 @@
 [package]
 name = "pc-pulse"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2021"
 description = "Analisador e otimizador leve para PC Gaming (Windows 10/11)"
 

@@ -99,7 +99,7 @@
     views.renderGames(data);
     views.renderCatalog(data);
     views.renderApps(data, false);
-    idol.refreshQueue(true);
+    idol.onScanComplete(data);
     switchTab(state.currentTab, false);
   }
 
@@ -109,6 +109,7 @@
   document.getElementById('btn-theme').addEventListener('click', () => {
     const target = renderedScheme() === 'dark' ? 'light' : 'dark';
     prefs.colorScheme = target; persistPrefs(); metaScheme.content = target;
+    idol.onThemeChange(target);
   });
 
   // Header & modals

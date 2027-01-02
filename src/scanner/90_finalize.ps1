@@ -155,11 +155,10 @@ foreach ($gc in $gpus) {
 $diskFullList = New-Object System.Collections.Generic.List[object]
 foreach ($dk in $disks) {
     $dTemp = $null
-    if ($isAdmin) {
-        try {
-            $rel = $dk | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
-            if ($rel -and $rel.Temperature) { $dTemp = [int]$rel.Temperature }
-        } catch {}
+    $dKey = [string]$dk.DeviceId
+    if (-not $dKey) { $dKey = [string]$dk.FriendlyName }
+    if ($diskTempMap -and $diskTempMap.ContainsKey($dKey)) {
+        $dTemp = [int]$diskTempMap[$dKey]
     }
     [void]$diskFullList.Add([ordered]@{
         model=[string]$dk.FriendlyName; bus=[string]$dk.BusType; mediaType=[string]$dk.MediaType
@@ -207,7 +206,7 @@ $specsFull = [ordered]@{
     ram = [ordered]@{ totalGb=$ramTotalGB; freeGb=$ramFreeGB; usedPct=[int]$ramUsedPct; type=$(if ($sticks.Count -gt 0) { $ramType } else { 'DDR' }); speedMhz=$(if ($sticks.Count -gt 0) { [int]$minClk } else { 0 }); voltageMv=$(if ($sticks.Count -gt 0) { [int]$volt } else { 0 }); slotCount=$sticks.Count; sticks=$ramSticksDetail.ToArray() }
     gpus=$gpuFullList.ToArray(); monitors=$screenInfos.ToArray(); disks=$diskFullList.ToArray(); volumes=$volFullList.ToArray()
     network = [ordered]@{ adapter=$(if ($activeNet) { [string]$activeNet.Name } else { 'Offline' }); description=$(if ($activeNet) { [string]$activeNet.InterfaceDescription } else { '-' }); linkSpeed=$(if ($activeNet) { [string]$activeNet.LinkSpeed } else { '-' }); driverVersion=$netDrvVer; ipv4=$netIpv4; gateway=[string]$gw; dns4=$netDns4; dns6=$netDns6; warpStatus=$(if ($warpInstalled) { if ($warpUp) { 'Conectado' } else { 'Desconectado' } } else { 'Não instalado' }) }
-    system = [ordered]@{ os=$osShort; displayVersion=[string]$osDispVer; build=[string]$os.BuildNumber; uptimeHours=$uptimeH; computerName=$env:COMPUTERNAME; antivirus=$avDisplay; startupCount=[int]$startupCount; tempMb=[int]$tempMb; audioDevices=$audioList }
+    system = [ordered]@{ os=$osShort; winLabel=$winLabel; displayVersion=[string]$osDispVer; build=[string]$os.BuildNumber; uptimeHours=$uptimeH; computerName=$env:COMPUTERNAME; antivirus=$avDisplay; startupCount=[int]$startupCount; tempMb=[int]$tempMb; audioDevices=$audioList }
 }
 
 $scanSw.Stop()

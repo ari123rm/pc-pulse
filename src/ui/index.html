@@ -130,7 +130,7 @@ try {
     <div class="opt-item">
       <div>
         <div class="opt-title">Otimizar Windows 11 (Admin, sem reiniciar)</div>
-        <div class="opt-desc">Aplica MMCSS Gaming (High), PowerThrottlingOff, GameDVR OFF, desativa IntelHaxm e coloca XboxService em Manual.</div>
+        <div class="opt-desc">Aplica MMCSS Gaming (High), PowerThrottlingOff, GameDVR OFF, Otimização de Entrega P2P OFF, desativa IntelHaxm e coloca XboxService em Manual.</div>
       </div>
       <button type="button" class="mini" data-fix="win11">Aplicar</button>
     </div>
@@ -190,13 +190,18 @@ try {
     <div class="mascot-scan-meta">
       <span class="mascot-scan-pill"><span class="mascot-scan-dot"></span> Analisando seu PC</span>
     </div>
-    <span class="mascot-tag" id="mascot-tag">Dica personalizada</span>
+    <div class="mascot-head-row">
+      <span class="mascot-tag" id="mascot-tag">Pulse-chan</span>
+      <div class="mascot-ctrls">
+        <button type="button" class="mascot-mode-btn" id="btn-mascot-mode" title="Alternar personalidade: Tsundere / Técnica">Tsun</button>
+        <button type="button" class="mascot-close" id="btn-mascot-hide" title="Minimizar mascote" aria-label="Minimizar mascote">&times;</button>
+      </div>
+    </div>
     <span id="mascot-text">Deixa comigo! Vou checar cada config do seu PC e jogos pra te dar dicas reais.</span>
     <div class="mascot-scan-progress">
       <div class="mascot-scan-track"><div class="mascot-scan-bar"></div></div>
       <div class="mascot-scan-sub" id="mascot-scan-sub">Verificando BIOS, RAM, GPU, SSDs, Rede e jogos...</div>
     </div>
-    <button type="button" class="mascot-close" id="btn-mascot-hide" title="Minimizar mascote" aria-label="Minimizar mascote">&times;</button>
   </div>
   <button type="button" class="mascot-btn" id="mascot-btn" title="Clique para ver a próxima dica personalizada">
     <div class="mascot-stage" id="mascot-stage">
@@ -204,6 +209,7 @@ try {
       <span class="mascot-fx" id="mascot-fx" aria-hidden="true"></span>
       <div class="mascot-body" id="mascot-body">
         <div class="mascot-breath" id="mascot-breath">
+          <div class="mascot-blush" aria-hidden="true"></div>
           <img class="mascot-img img-normal" id="mascot-img-normal" src="__MASCOT_NORMAL_URI__" alt="Mascote PC Pulse" draggable="false">
           <img class="mascot-img img-pout" id="mascot-img-pout" src="__MASCOT_POUT_URI__" alt="Mascote PC Pulse emburrada" draggable="false">
           <img class="mascot-img img-point" id="mascot-img-point" src="__MASCOT_POINT_URI__" alt="Mascote PC Pulse apontando" draggable="false">

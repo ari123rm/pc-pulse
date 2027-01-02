@@ -1,4 +1,4 @@
-# ==========================================================
+﻿# ==========================================================
 # 5. REDE & LATÊNCIA
 # ==========================================================
 $netChecks = New-Object System.Collections.Generic.List[object]
@@ -68,6 +68,21 @@ if ($activeNet) {
             [void]$netChecks.Add((New-Check 'nic_eco' 'Economia de Energia da Placa' "OFF$imTxt" 'ok' 'Medio' 'Sem modos de economia derrubando ou atrasando pacotes.' ''))
         } else {
             [void]$netChecks.Add((New-Check 'nic_eco' 'Economia de Energia da Placa' "$($ecoOn.Count) ativa(s)" 'warn' 'Medio' "Ativado: $($ecoOn -join ', ')." 'Desative nas propriedades avançadas da placa no Gerenciador de Dispositivos.'))
+        }
+
+        $isHalfDuplex = (-not $isWifi) -and ($null -ne $activeNet.FullDuplex) -and (-not $activeNet.FullDuplex)
+        $fc = $ethProps | Where-Object { $_.RegistryKeyword -eq '*FlowControl' -or $_.DisplayName -match 'Flow Control|Control.*Fluxo' } | Select-Object -First 1
+        $fcOn = $false
+        if ($fc) {
+            $fcVals = @($fc.RegistryValue)
+            if (($fc.DisplayValue -notmatch 'Desa|Disa|Off') -and ($fcVals -notcontains '0')) { $fcOn = $true }
+        }
+        if ($isHalfDuplex) {
+            [void]$netChecks.Add((New-Check 'nic_advanced' 'Duplex & Controle de Fluxo' 'Half-Duplex detectado!' 'action' 'Alto' 'Conexão em Half-Duplex causa colisões de pacote e perda severa de performance.' 'Troque o cabo de rede e defina Velocidade e Duplex como Auto Negociação nas propriedades da placa.'))
+        } elseif ($fcOn) {
+            [void]$netChecks.Add((New-Check 'nic_advanced' 'Duplex & Controle de Fluxo' "Flow Control ativo ($($fc.DisplayValue))" 'warn' 'Baixo' 'Controle de fluxo pode pausar pacotes em picos de rede.' 'Opcional: desative Controle de Fluxo (*FlowControl) nas propriedades avançadas da placa de rede para menor latência.'))
+        } else {
+            [void]$netChecks.Add((New-Check 'nic_advanced' 'Duplex & Controle de Fluxo' 'Full-Duplex · Flow Control OFF' 'ok' 'Baixo' 'Transmissão bidirecional plena sem pausas de controle de fluxo.' ''))
         }
     }
 }
@@ -224,6 +239,15 @@ if ($recorders.Count -gt 0) {
     [void]$appChecks.Add((New-Check 'recorders' 'Gravadores de Vídeo Ativos' $recNames 'action' 'Alto' 'Gravação/clipes automáticos ativos consomem CPU, GPU e disco durante as partidas.' 'Desative Highlights/Gravação automática no app (ex.: Valorant Tracker / Outplayed / OBS).'))
 } else {
     [void]$appChecks.Add((New-Check 'recorders' 'Gravadores de Vídeo Ativos' 'Nenhum ativo' 'ok' 'Alto' 'Zero captura de vídeo pesando em 2º plano.' ''))
+}
+
+# Heavy audio FX services
+$fxSvcs = @(Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Running' -and $_.Name -match '^(NahimicService|SonicStudio|DolbyDAXAPI|DTSAudioService)$' })
+if ($fxSvcs.Count -gt 0) {
+    $fxNames = ($fxSvcs | Select-Object -ExpandProperty Name -Unique) -join ', '
+    [void]$appChecks.Add((New-Check 'audio_fx' 'Serviços Pesados de Áudio FX' "Ativos: $fxNames" 'warn' 'Baixo' 'Drivers/serviços de efeito de áudio (Nahimic/Dolby/Sonic) costumam elevar latência DPC e CPU do audiodg.exe.' 'Desative aprimoramentos de áudio nas propriedades do dispositivo de som se notar stutters.'))
+} else {
+    [void]$appChecks.Add((New-Check 'audio_fx' 'Serviços Pesados de Áudio FX' 'Áudio limpo (sem FX pesado)' 'ok' 'Baixo' 'Nenhum serviço pesado de pós-processamento de áudio detectado.' ''))
 }
 
 # Multiple overlays / RGB control software running simultaneously

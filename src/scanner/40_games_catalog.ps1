@@ -2,10 +2,10 @@
 # EXTENDED SUPPORTED GAMES CATALOG (18 MORE = 22 TOTAL)
 # Deadlock, Rocket League + Top 16 Popular Games
 # ==========================================================
-$pcProfileFps = @('ram_xmp','vbs','power','mmcss','pwr_throttle','udp_ports','tcp_rsc','vpn_warp','mouse_acc','recorders','heavy_apps')
-$pcProfileMoba = @('ram_xmp','vbs','power','mmcss','udp_ports','tcp_rsc','vpn_warp','recorders','heavy_apps')
-$pcProfileUeBr = @('ram_xmp','vbs','gpu_driver_age','hags','power','mmcss','pwr_throttle','udp_ports','vpn_warp','recorders','heavy_apps')
-$pcProfileAaaGpu = @('ram_xmp','gpu_driver_age','hags','gpu_rebar','power','windowed_opt','ssd_trim','recorders','heavy_apps')
+$pcProfileFps = @('ram_xmp','vbs','mon_max_hz','power','pwr_sub','mmcss','pwr_throttle','udp_ports','tcp_rsc','vpn_warp','mouse_acc','recorders','heavy_apps')
+$pcProfileMoba = @('ram_xmp','vbs','mon_max_hz','power','mmcss','udp_ports','tcp_rsc','vpn_warp','recorders','heavy_apps')
+$pcProfileUeBr = @('ram_xmp','vbs','mon_max_hz','gpu_driver_age','hags','power','pwr_sub','mmcss','pwr_throttle','udp_ports','vpn_warp','recorders','heavy_apps')
+$pcProfileAaaGpu = @('ram_xmp','mon_max_hz','gpu_driver_age','hags','gpu_rebar','power','windowed_opt','ssd_trim','recorders','heavy_apps')
 $pcProfileSandbox = @('ram_xmp','ram_usage','gpu_driver_age','power','ssd_trim','recorders','heavy_apps')
 
 $docsDir = [Environment]::GetFolderPath('MyDocuments')
