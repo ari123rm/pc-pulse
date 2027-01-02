@@ -82,6 +82,25 @@ $isWin11 = ($osBuild -ge 22000)
 $isWin11_24H2 = ($osBuild -ge 26100)
 $winLabel = if ($isWin11_24H2) { 'Windows 11 (24H2+)' } elseif ($isWin11) { 'Windows 11' } else { 'Windows 10' }
 
+$diagTrace = New-Object System.Collections.Generic.List[string]
+$phaseSw = [System.Diagnostics.Stopwatch]::StartNew()
+
+function Add-Trace {
+    param([string]$tag, [string]$msg)
+    if ($diagTrace.Count -lt 500) {
+        $clean = ([string]$msg) -replace "`r|`n", ' '
+        [void]$diagTrace.Add("[$tag] $clean")
+    }
+}
+
+function Mark-Phase {
+    param([string]$name)
+    Add-Trace 'PHASE' "$name concluído em $($phaseSw.ElapsedMilliseconds) ms"
+    $phaseSw.Restart()
+}
+
+Add-Trace 'SYS' "OS='$($os.Caption)' Build=$osBuild Label='$winLabel' Admin=$isAdmin PS=$($PSVersionTable.PSVersion) Boot=$bootTime"
+
 function Get-RegVal {
     param([string]$path, [string]$name)
     try {

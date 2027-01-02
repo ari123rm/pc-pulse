@@ -292,6 +292,8 @@ foreach ($t in $baseTargets) {
 }
 
 [void]$categories.Add([ordered]@{ id='network'; title='Rede & Ping'; icon='wifi'; checks=$netChecks })
+Add-Trace 'NET' "NIC='$(if ($activeNet) { $activeNet.Name } else { 'Offline' })' Speed='$(if ($activeNet) { $activeNet.LinkSpeed } else { '-' })' FullDuplex='$(if ($activeNet) { $activeNet.FullDuplex } else { '-' })' MTU='$($ipIf.NlMtu)' UDPPorts=$udpPorts RSC='$(if ($tcpRsc -match 'disabled|desabilitado|desativado') { 'OFF' } else { 'ON' })' WARP=$warpUp EcoOn=$($ecoOn.Count) Drops=$drops Teredo='$(if ($teredoTxt -match 'disabled|desabilitado|offline') { 'OFF' } else { 'ON' })'"
+Mark-Phase '5_NETWORK'
 
 # ==========================================================
 # 6. APPS EM 2º PLANO & JOGOS

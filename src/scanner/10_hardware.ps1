@@ -189,6 +189,8 @@ if ($mcMb -gt 1500) {
 }
 
 [void]$categories.Add([ordered]@{ id='bios_cpu'; title='BIOS, CPU & RAM'; icon='cpu'; checks=$biosChecks })
+Add-Trace 'CPU/RAM' "CPU='$cpuName' ${cores}C/${threads}T PhysRAM=${physRamGb}GB Usable=${ramTotalGB}GB Used=${ramUsedPct}% Sticks=$($sticks.Count) MaxState=$cpuMaxPct Boost=$cpuBoostMode CorePark=$cpuMinCores VT=$($cpu.VirtualizationFirmwareEnabled) MemComp=${mcMb}MB"
+Mark-Phase '1_CPU_BIOS_RAM'
 
 # ==========================================================
 # 2. GPU, ReBAR & MONITOR
@@ -379,20 +381,35 @@ public class PcPulseDisp {
         if (EnumDisplaySettings(dev, -1, ref dm)) return dm.dmDisplayFrequency;
         return 0;
     }
-    public static int GetMaxHz(string dev) {
+    public static string GetDisplayInfo(string dev) {
         DEVMODE cur = new DEVMODE();
         cur.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
-        if (!EnumDisplaySettings(dev, -1, ref cur)) return 0;
+        if (!EnumDisplaySettings(dev, -1, ref cur)) return "";
         int maxHz = cur.dmDisplayFrequency;
+        System.Collections.Generic.List<int> modes = new System.Collections.Generic.List<int>();
+        if (cur.dmDisplayFrequency > 0) modes.Add(cur.dmDisplayFrequency);
         DEVMODE m = new DEVMODE();
         m.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
-        for (int i = 0; i < 500; i++) {
+        for (int i = 0; i < 1000; i++) {
             if (!EnumDisplaySettings(dev, i, ref m)) break;
-            if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel) {
+            if (m.dmPelsWidth == cur.dmPelsWidth
+                && m.dmPelsHeight == cur.dmPelsHeight
+                && m.dmBitsPerPel == cur.dmBitsPerPel
+                && (m.dmDisplayFlags & 2) == 0
+                && m.dmDisplayOrientation == cur.dmDisplayOrientation
+                && m.dmDisplayFixedOutput == cur.dmDisplayFixedOutput) {
+                if (m.dmDisplayFrequency > 0 && !modes.Contains(m.dmDisplayFrequency)) {
+                    modes.Add(m.dmDisplayFrequency);
+                }
                 if (m.dmDisplayFrequency > maxHz) maxHz = m.dmDisplayFrequency;
             }
         }
-        return maxHz;
+        modes.Sort();
+        string modesCsv = string.Join(",", modes);
+        return string.Format("{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}",
+            cur.dmPelsWidth, cur.dmPelsHeight, cur.dmBitsPerPel, cur.dmDisplayFrequency,
+            cur.dmDisplayFlags, cur.dmDisplayOrientation, cur.dmDisplayFixedOutput,
+            maxHz, modesCsv);
     }
     public static string GetPrimaryAdapter() {
         DISPLAY_DEVICE d = new DISPLAY_DEVICE();
@@ -407,30 +424,38 @@ public class PcPulseDisp {
 "@
 $scrIdx = 0
 foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
-    $shz = [PcPulseDisp]::GetHz($scr.DeviceName)
-    $sMaxHz = [PcPulseDisp]::GetMaxHz($scr.DeviceName)
+    $dInfo = [PcPulseDisp]::GetDisplayInfo($scr.DeviceName)
     $mName = if ($scrIdx -lt $wmiMonNames.Count -and $wmiMonNames[$scrIdx]) { $wmiMonNames[$scrIdx] } else { "Monitor $($scrIdx + 1)" }
     $scrIdx++
-    if ($shz -gt 0) {
-        [void]$screenInfos.Add([ordered]@{
-            name       = $mName
-            width      = [int]$scr.Bounds.Width
-            height     = [int]$scr.Bounds.Height
-            resolution = "$($scr.Bounds.Width)x$($scr.Bounds.Height)"
-            hz         = [int]$shz
-            maxHz      = [int]$sMaxHz
-            primary    = [bool]$scr.Primary
-        })
+    if ($dInfo) {
+        $dp = $dInfo.Split('|')
+        $curW = [int]$dp[0]; $curH = [int]$dp[1]; $curBpp = [int]$dp[2]; $shz = [int]$dp[3]
+        $curFlags = $dp[4]; $curOrient = $dp[5]; $curFixed = $dp[6]; $sMaxHz = [int]$dp[7]; $modesCsv = $dp[8]
+        Add-Trace 'MON_DEVMODE' "$($scr.DeviceName) | Name='$mName' | Primary=$($scr.Primary) | ${curW}x${curH}@${shz}Hz (${curBpp}bpp flags=$curFlags orient=$curOrient fixedOut=$curFixed) | maxHz=$sMaxHz | modes=[$modesCsv]"
+        if ($shz -gt 0) {
+            [void]$screenInfos.Add([ordered]@{
+                name       = $mName
+                device     = [string]$scr.DeviceName
+                width      = $curW
+                height     = $curH
+                resolution = "${curW}x${curH}"
+                hz         = $shz
+                maxHz      = $sMaxHz
+                modes      = $modesCsv
+                primary    = [bool]$scr.Primary
+            })
+        }
     }
 }
-# Check if primary monitor is running at its maximum supported refresh rate
+# Check if primary monitor is running at its maximum supported progressive refresh rate (±2 Hz fractional tolerance)
 $priScr = $screenInfos | Where-Object { $_.primary } | Select-Object -First 1
 if (-not $priScr -and $screenInfos.Count -gt 0) { $priScr = $screenInfos[0] }
 if ($priScr -and $priScr.hz -gt 0 -and $priScr.maxHz -gt 0) {
-    if ($priScr.hz -lt $priScr.maxHz) {
-        [void]$gpuChecks.Add((New-Check 'mon_max_hz' 'Monitor no Hz Máximo' "$($priScr.hz)Hz (suporta $($priScr.maxHz)Hz!)" 'action' 'Alto' "Seu monitor principal suporta $($priScr.maxHz)Hz na resolução atual ($($priScr.resolution)), mas o Windows está limitado a $($priScr.hz)Hz!" (Get-WinTipPath 'refresh_rate')))
+    $hzDiff = [int]$priScr.maxHz - [int]$priScr.hz
+    if ($hzDiff -gt 2) {
+        [void]$gpuChecks.Add((New-Check 'mon_max_hz' 'Monitor no Hz Máximo' "$($priScr.hz)Hz (suporta $($priScr.maxHz)Hz!)" 'action' 'Alto' "Monitor principal ($($priScr.name) · $($priScr.resolution)) está em $($priScr.hz)Hz, mas suporta até $($priScr.maxHz)Hz (modos progressivos: $($priScr.modes)Hz)." (Get-WinTipPath 'refresh_rate')))
     } else {
-        [void]$gpuChecks.Add((New-Check 'mon_max_hz' 'Monitor no Hz Máximo' "$($priScr.hz)Hz (Máximo do monitor)" 'ok' 'Alto' "Monitor principal operando na taxa máxima suportada ($($priScr.resolution) @ $($priScr.hz)Hz)." ''))
+        [void]$gpuChecks.Add((New-Check 'mon_max_hz' 'Monitor no Hz Máximo' "$($priScr.hz)Hz (Máximo do monitor)" 'ok' 'Alto' "Monitor principal ($($priScr.name) · $($priScr.resolution)) em $($priScr.hz)Hz (máximo progressivo: $($priScr.maxHz)Hz; modos: $($priScr.modes)Hz)." ''))
     }
 }
 
@@ -560,6 +585,8 @@ if ($gpuErrs -eq 0) {
 }
 
 [void]$categories.Add([ordered]@{ id='gpu_display'; title='GPU & Monitor'; icon='gpu'; checks=$gpuChecks })
+Add-Trace 'GPU' "GPU='$gpuSpecName' Drv='$gpuSpecDriver' WDDM=$wddmMajor HwSchMode='$hagsVal' HAGS=$hagsOn ('$hagsTxt') PrimaryAdapter='$priAdapter' ReBAR=${gpuRebarMb}MiB VRAM=${gpuMemUsedMb}/${gpuMemTotalMb}MiB Util=${gpuUtilPct}% Temp=${gpuSpecTemp} PState=$gpuPstate ShaderCache=${scMb}MB DXGlobal='$dxGlobal'"
+Mark-Phase '2_GPU_MONITOR'
 
 # ==========================================================
 # 3. WINDOWS & LATÊNCIA
@@ -872,6 +899,8 @@ if ($defMb -gt 500) {
 }
 
 [void]$categories.Add([ordered]@{ id='windows'; title='Windows & Latência'; icon='shield'; checks=$winChecks })
+Add-Trace 'WIN' "Scheme='$scheme' ASPM=$aspmVal USB=$usbSuspVal MinCPU=$minCpuVal VBS=$vbsStatus SB=$sb Hiberboot=$fastStart HiberEnabled=$hiberEnabled GameDVR=$gameDvr Pol=$gameDvrPol GameMode=$gameMode Win32Prio=$w32p DO=$doMode DoSvc=$doSvcStart MouseSpd=$mouseSpd MouseSens=$mSens Sticky=$skFlags Transp=$transp Widgets=$widgets StartupCnt=$startupCount DiagTrack='$($diagSvc.State)'"
+Mark-Phase '3_WINDOWS_LATENCY'
 
 # ==========================================================
 # 4. ARMAZENAMENTO & SSDs
@@ -1000,4 +1029,6 @@ if ($cMedia -eq 'HDD') {
 }
 
 [void]$categories.Add([ordered]@{ id='storage'; title='Armazenamento & SSDs'; icon='disk'; checks=$stoChecks })
+Add-Trace 'STORAGE' "Disks=$($disks.Count) Bad=$($badDisks.Count) C_Media=$cMedia/$cBus Hiberfil=$(Test-Path -LiteralPath 'C:\hiberfil.sys') TempMB=$tempMb TRIM='$trimOut'"
+Mark-Phase '4_STORAGE'
 

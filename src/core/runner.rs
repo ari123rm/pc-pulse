@@ -153,6 +153,7 @@ pub fn run_scanner() -> Result<String, String> {
             log_line("WARN", "PS1", ws);
         }
     }
+    crate::core::logger::log_scan_report(&parsed);
     Ok(json_str)
 }
 

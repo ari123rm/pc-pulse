@@ -165,22 +165,43 @@ try {
 
 <dialog id="logs-dialog" closedby="any" aria-labelledby="logs-dialog-title">
   <div class="dlg-head">
-    <h1 id="logs-dialog-title">Logs &amp; Relatório de Bug</h1>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <h1 id="logs-dialog-title">Logs Pro &amp; Diagnóstico Técnico</h1>
+      <span class="badge neutral" id="logs-retention">Retenção: 3 dias</span>
+    </div>
     <form method="dialog">
       <button type="submit" class="mini" value="close" autofocus>Fechar</button>
     </form>
   </div>
   <div class="dlg-body">
-    <p class="logs-note">Teve algum bug, número estranho ou trava? Salve o arquivo abaixo ou copie o resumo e envie para o criador. Caminhos com seu nome de usuário são anonimizados automaticamente (<code>&lt;USER&gt;</code>).</p>
+    <p class="logs-note">Mostra tudo que cada comando, registro, WMI e <code>DEVMODE</code> detectou. Logs com mais de <strong>3 dias</strong> são limpos automaticamente. Caminhos com nome de usuário viram <code>&lt;USER&gt;</code>.</p>
     <textarea id="bug-note" class="bug-textarea" rows="2" placeholder="Descreva rapidamente o que aconteceu (opcional)..."></textarea>
-    <div id="logs-path" class="logs-path">Carregando caminho dos logs...</div>
+    <div class="logs-toolbar">
+      <div class="subtabs" role="tablist">
+        <button type="button" class="subtab active" data-logs-tab="trace">Raio-X do Scan</button>
+        <button type="button" class="subtab" data-logs-tab="daily">Log Diário</button>
+      </div>
+      <input type="search" id="logs-filter" class="search-input" placeholder="Filtrar (ex: DEVMODE, WARN, VALORANT, HAGS)...">
+    </div>
+    <div class="chips" role="group" aria-label="Filtros rápidos de log">
+      <button type="button" class="chip active" data-logs-quick="all">Tudo</button>
+      <button type="button" class="chip" data-logs-quick="issues">WARN / ACTION</button>
+      <button type="button" class="chip" data-logs-quick="gpu">Monitor / GPU</button>
+      <button type="button" class="chip" data-logs-quick="games">Jogos</button>
+      <button type="button" class="chip" data-logs-quick="raw">RAW Trace</button>
+    </div>
+    <div class="logs-meta-row">
+      <div id="logs-path" class="logs-path">Carregando caminho dos logs...</div>
+      <span id="logs-match-cnt" class="badge neutral num">0 linhas</span>
+    </div>
     <pre id="logs-preview" class="logs-pre">Carregando logs...</pre>
   </div>
   <div class="dlg-foot">
+    <button type="button" class="mini" id="btn-logs-cleanup">Limpar antigos</button>
     <button type="button" class="mini" id="btn-logs-refresh">Atualizar</button>
-    <button type="button" class="mini" id="btn-logs-folder">Abrir pasta de logs</button>
+    <button type="button" class="mini" id="btn-logs-folder">Abrir pasta</button>
     <button type="button" class="mini" id="btn-logs-discord">Copiar pro Discord</button>
-    <button type="button" class="mini primary" id="btn-logs-export">Salvar arquivo (.txt)</button>
+    <button type="button" class="mini primary" id="btn-logs-export">Salvar pacote Pro (.txt)</button>
   </div>
 </dialog>
 

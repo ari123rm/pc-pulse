@@ -18,8 +18,9 @@ use wry::WebViewBuilder;
 
 use core::actions::{export_report, handle_fix, open_https_url, run_manage_apps, set_clipboard};
 use core::logger::{
-    export_bug_report, init_logger, log_file_path, log_line, open_logs_folder, read_recent_logs,
-    sanitize_for_share, truncate_chars,
+    cleanup_old_logs, export_bug_report, init_logger, last_trace_path, log_file_path, log_line,
+    logs_stats, open_logs_folder, read_last_scan_trace, read_recent_logs, truncate_chars,
+    LOG_RETENTION_DAYS,
 };
 use core::prefs::{load_prefs_json, save_prefs_json};
 use core::runner::{run_scanner, run_valorant_net_test};
@@ -94,11 +95,11 @@ fn js_call(fn_name: &str, arg: &str) -> String {
 }
 
 fn run_self_test() -> ! {
-    let semver_ok = is_newer_version("v3.2.2", APP_VERSION)
+    let semver_ok = is_newer_version("v3.3.1", APP_VERSION)
         && !is_newer_version(APP_VERSION, APP_VERSION)
-        && !is_newer_version("3.2.0", APP_VERSION)
+        && !is_newer_version("3.2.1", APP_VERSION)
         && is_newer_version("v4.0.0", APP_VERSION)
-        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.3.0/PCPulse.exe"))
+        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.4.0/PCPulse.exe"))
         && !allowed_release_url("https://evil.example/PCPulse.exe");
     if !semver_ok {
         eprintln!("SELF_TEST_FAIL: OTA semver/url validation failed");
@@ -114,6 +115,8 @@ fn run_self_test() -> ! {
             let v: serde_json::Value = serde_json::from_str(&json).unwrap();
             let ps_warnings = v["meta"]["warnings"].as_array().map(|a| a.len()).unwrap_or(0);
             let log_ok = fs::metadata(log_file_path()).map(|m| m.len() > 0).unwrap_or(false);
+            let last_trace_ok = fs::metadata(last_trace_path()).map(|m| m.len() > 500).unwrap_or(false);
+            let trace_lines = v["meta"]["debugTrace"].as_array().map(|a| a.len()).unwrap_or(0);
             let supported_count = v["supportedGames"].as_array().map(|a| a.len()).unwrap_or(0);
             let deadlock_present = v["gameScores"]["deadlock"]["score"].is_i64();
             let rl_present = v["gameScores"]["rocket_league"]["score"].is_i64();
@@ -179,7 +182,7 @@ fn run_self_test() -> ! {
                 .unwrap_or(0);
 
             println!(
-                "SELF_TEST_OK version={} score={} grade={} ok={} warn={} action={} total={} utf8_clean=true log_file_ok={log_ok} ps_warnings={ps_warnings}",
+                "SELF_TEST_OK version={} score={} grade={} ok={} warn={} action={} total={} utf8_clean=true log_file_ok={log_ok} last_trace_ok={last_trace_ok} trace_lines={trace_lines} ps_warnings={ps_warnings}",
                 v["version"], v["score"], v["grade"], v["counts"]["ok"], v["counts"]["warn"], v["counts"]["action"], v["counts"]["total"]
             );
             println!(
@@ -233,8 +236,8 @@ fn run_self_test() -> ! {
                 "semver_ok={semver_ok} github_repo={GITHUB_REPO} live_ota_status={} live_ota_latest={}",
                 ota["status"], ota["latest"]
             );
-            if !game_scores_ok || supported_count < 22 || !cs2_fps_removed || !physical_info_ok || total_checks < 100 {
-                eprintln!("SELF_TEST_FAIL: structural contract violated (total_checks={total_checks})");
+            if !game_scores_ok || supported_count < 22 || !cs2_fps_removed || !physical_info_ok || total_checks < 100 || !last_trace_ok {
+                eprintln!("SELF_TEST_FAIL: structural contract violated (total_checks={total_checks}, last_trace_ok={last_trace_ok})");
                 std::process::exit(1);
             }
             std::process::exit(0);
@@ -332,10 +335,24 @@ fn main() {
                 }
                 "get_logs" => {
                     thread::spawn(move || {
-                        let payload = serde_json::json!({
-                            "path": sanitize_for_share(&log_file_path().to_string_lossy()),
-                            "content": read_recent_logs(160),
-                        });
+                        let mut payload = logs_stats();
+                        payload["content"] = serde_json::Value::String(read_recent_logs(600));
+                        payload["trace"] = serde_json::Value::String(read_last_scan_trace());
+                        let _ = proxy.send_event(UserEvent::LogsLoaded(payload.to_string()));
+                    });
+                }
+                "cleanup_logs" => {
+                    thread::spawn(move || {
+                        let (removed, kept, kept_bytes) = cleanup_old_logs(LOG_RETENTION_DAYS);
+                        let kb = (kept_bytes + 512) / 1024;
+                        let msg = format!(
+                            "Logs antigos limpos (>{LOG_RETENTION_DAYS}d): {removed} removido(s), {kept} mantido(s) ({kb} KB)."
+                        );
+                        log_line("INFO", "LOGS", &msg);
+                        let _ = proxy.send_event(UserEvent::Toast(msg));
+                        let mut payload = logs_stats();
+                        payload["content"] = serde_json::Value::String(read_recent_logs(600));
+                        payload["trace"] = serde_json::Value::String(read_last_scan_trace());
                         let _ = proxy.send_event(UserEvent::LogsLoaded(payload.to_string()));
                     });
                 }

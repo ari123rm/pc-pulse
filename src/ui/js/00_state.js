@@ -28,6 +28,10 @@
   const state = {
     lastData: null,
     lastLogsText: '',
+    lastTraceText: '',
+    logsTab: 'trace',
+    logsFilter: '',
+    logsQuick: 'all',
     pendingUpdate: null,
     currentTab: 'overview',
     breakdownTab: 'loss',

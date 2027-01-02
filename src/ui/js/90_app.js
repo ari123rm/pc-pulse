@@ -120,16 +120,47 @@
   document.getElementById('btn-open-opt').addEventListener('click', () => optDlg.showModal());
   const logsDlg = document.getElementById('logs-dialog');
   document.getElementById('btn-open-logs').addEventListener('click', () => { document.getElementById('logs-preview').textContent = 'Carregando logs...'; logsDlg.showModal(); post({ cmd: 'get_logs' }); });
+  function renderLogsPreview() {
+    const pre = document.getElementById('logs-preview');
+    const cntEl = document.getElementById('logs-match-cnt');
+    if (!pre) return;
+    document.querySelectorAll('[data-logs-tab]').forEach(b => b.classList.toggle('active', b.getAttribute('data-logs-tab') === state.logsTab));
+    document.querySelectorAll('[data-logs-quick]').forEach(b => b.classList.toggle('active', b.getAttribute('data-logs-quick') === state.logsQuick));
+    const src = state.logsTab === 'trace' ? (state.lastTraceText || '') : (state.lastLogsText || '');
+    const allLines = src ? src.split(/\r?\n/) : [];
+    const q = (state.logsFilter || '').trim().toLowerCase();
+    const quick = state.logsQuick || 'all';
+    const filtered = allLines.filter(line => {
+      if (quick === 'issues' && !/\[(WARN|ACTION|ERROR|FATAL)\]|PS Warnings=|\[WARNING\]/i.test(line)) return false;
+      if (quick === 'gpu' && !/MON_DEVMODE|\[GPU\]|mon_hz|mon_max_hz|hags|gpu_|nvidia|amd_|vrr_mpo|Monitor/i.test(line)) return false;
+      if (quick === 'games' && !/\[GAMES\]|\[INSTALLED\]|\[OFF\]|valorant|cs2|lol|minecraft|deadlock|roblox|eafc|rocket_league/i.test(line)) return false;
+      if (quick === 'raw' && !/^\[(SYS|CPU\/RAM|MON_DEVMODE|GPU|WIN|STORAGE|NET|APPS|GAMES|PHASE)\]/i.test(line)) return false;
+      if (q && !line.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (cntEl) cntEl.textContent = `${filtered.length} linha(s)`;
+    pre.textContent = filtered.length > 0 ? filtered.join('\n') : '(nenhuma linha corresponde ao filtro atual)';
+    if (state.logsTab === 'daily' && !q && quick === 'all') pre.scrollTop = pre.scrollHeight;
+    else pre.scrollTop = 0;
+  }
+
   document.getElementById('btn-logs-refresh').addEventListener('click', () => post({ cmd: 'get_logs' }));
+  document.getElementById('btn-logs-cleanup').addEventListener('click', () => post({ cmd: 'cleanup_logs' }));
   document.getElementById('btn-logs-folder').addEventListener('click', () => post({ cmd: 'open_logs_dir' }));
   document.getElementById('btn-logs-export').addEventListener('click', () => post({ cmd: 'export_bug_report', text: buildBugHeader(document.getElementById('bug-note').value) }));
   document.getElementById('btn-logs-discord').addEventListener('click', () => {
-    const header = `**PC Pulse v${APP_VERSION} — Bug Report**\n` + buildBugHeader(document.getElementById('bug-note').value) + '\n```\n';
+    const header = `**PC Pulse v${APP_VERSION} — Diagnóstico Pro**\n` + buildBugHeader(document.getElementById('bug-note').value) + '\n```\n';
     const footer = '\n```';
-    let tail = state.lastLogsText || '(sem logs)';
+    let body = '';
+    if (state.logsTab === 'trace' && state.lastTraceText) {
+      const important = state.lastTraceText.split(/\r?\n/).filter(l => /\[MON_DEVMODE\]|\[GPU\]|\[SYS\]|\[WARN\]|\[ACTION\]|\[ERROR\]|PS Warnings=|Score:/i.test(l));
+      body = important.length > 0 ? important.join('\n') : state.lastTraceText;
+    } else {
+      body = state.lastLogsText || '(sem logs)';
+    }
     const maxLen = Math.max(200, 1900 - header.length - footer.length);
-    if (tail.length > maxLen) tail = '...[cortado]\n' + tail.slice(tail.length - maxLen + 15);
-    post({ cmd: 'copy', text: header + tail + footer });
+    if (body.length > maxLen) body = '...[cortado]\n' + body.slice(body.length - maxLen + 15);
+    post({ cmd: 'copy', text: header + body + footer });
   });
 
   // Search inputs (live filter without stealing focus)
@@ -144,6 +175,9 @@
       const pos = e.target.selectionStart;
       if (state.lastData) views.renderApps(state.lastData, false);
       const n = document.getElementById('apps-search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+    } else if (e.target.id === 'logs-filter') {
+      state.logsFilter = e.target.value;
+      renderLogsPreview();
     }
   });
 
@@ -208,6 +242,8 @@
       showToast('Medindo latência nos servidores do VALORANT...'); post({ cmd: 'test_valorant_net' }); return;
     }
     const fixBtn = t.closest('[data-fix]'); if (fixBtn) { e.stopPropagation(); triggerFix(fixBtn.getAttribute('data-fix')); return; }
+    const lTab = t.closest('[data-logs-tab]'); if (lTab) { state.logsTab = lTab.getAttribute('data-logs-tab'); renderLogsPreview(); return; }
+    const lQuick = t.closest('[data-logs-quick]'); if (lQuick) { state.logsQuick = lQuick.getAttribute('data-logs-quick'); renderLogsPreview(); return; }
     const tipEl = t.closest('[data-tip-id]'); if (tipEl) { idol.onCheckClick(tipEl.getAttribute('data-tip-id')); return; }
   });
 
@@ -258,9 +294,13 @@
   };
   window.__onLogsLoaded = jsonStr => {
     try {
-      const p = JSON.parse(jsonStr); state.lastLogsText = p.content || '';
+      const p = JSON.parse(jsonStr);
+      state.lastLogsText = p.content || '';
+      state.lastTraceText = p.trace || '';
+      const retEl = document.getElementById('logs-retention');
+      if (retEl) retEl.textContent = `Retenção: ${p.retentionDays || 3}d · ${p.fileCount || 0} arq (${p.totalKb || 0} KB)`;
       document.getElementById('logs-path').textContent = 'Arquivo: ' + (p.path || '');
-      const pre = document.getElementById('logs-preview'); pre.textContent = state.lastLogsText || 'Nenhum log ainda.'; pre.scrollTop = pre.scrollHeight;
+      renderLogsPreview();
     } catch {}
   };
   window.__onValNetResult = jsonStr => {

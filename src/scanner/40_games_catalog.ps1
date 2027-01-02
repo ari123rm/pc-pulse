@@ -452,3 +452,6 @@ if ($cpInstalled -and (Test-Path $cpJson)) {
 Register-SupportedGame 'cyberpunk' 'Cyberpunk 2077' 'RPG / Mundo Aberto' 'Steam / GOG / Epic' $cpInstalled 'none' $cpParsed ((@($cpChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileAaaGpu $cpChecks $(if ($cpParsed) {'UserSettings.json lido'} else {''}) 'Lê UserSettings.json (Ray Tracing, Motion Blur).'
 
 $detectedGames = @($detectedMap.Values | Sort-Object { $_.name } | Select-Object -First 25)
+$instNamesTrace = @($catalogEntries | Where-Object { $_.installed } | ForEach-Object { $_.name }) -join ', '
+Add-Trace 'GAMES' "SteamDirs=$($steamDirs.Count) SteamApps=$($steamAppIds.Count) EpicApps=$($epicNames.Count) UninstallEntries=$($uninstallEntries.Count) Installed=[$instNamesTrace]"
+Mark-Phase '7_GAMES_CATALOG'

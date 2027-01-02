@@ -224,7 +224,7 @@ $result = [ordered]@{
     version        = $AppVersion
     timestamp      = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName   = $env:COMPUTERNAME
-    meta           = [ordered]@{ psVersion=$PSVersionTable.PSVersion.ToString(); durationMs=[int]$scanSw.ElapsedMilliseconds; isAdmin=[bool]$isAdmin; warnings=$scannerWarnings.ToArray() }
+    meta           = [ordered]@{ psVersion=$PSVersionTable.PSVersion.ToString(); durationMs=[int]$scanSw.ElapsedMilliseconds; isAdmin=[bool]$isAdmin; warnings=$scannerWarnings.ToArray(); debugTrace=$diagTrace.ToArray() }
     score          = [int]$score
     grade          = $grade
     counts         = [ordered]@{ ok=$okCount; warn=$warnCount; action=$actCount; info=$infoCount; total=$allChecks.Count }

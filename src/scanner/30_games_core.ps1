@@ -4,6 +4,8 @@
 if ($categories -notcontains ($categories | Where-Object { $_.id -eq 'apps_bg' })) {
     [void]$categories.Add([ordered]@{ id='apps_bg'; title='Apps em 2º Plano'; icon='gamepad'; checks=$appChecks })
 }
+Add-Trace 'APPS' "Procs=$($allProcSnap.Count) OverwolfMB=$owMb SteamMB=$steamMb BrowserMB=$brMb SpotifyMB=$spMb RGBMB=$rgbMb WE=$weRunning CloudSync='$($csNames -join ',')' HeavyGroups=$($runningHeavy.Count)"
+Mark-Phase '6_APPS_COMMS'
 
 $catalogEntries = New-Object System.Collections.Generic.List[object]
 $gameProfiles = @{}
