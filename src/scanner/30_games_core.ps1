@@ -103,6 +103,14 @@ if (Test-Path $epicDir) {
 }
 
 # Reusable parsers for Unreal / Source 2 configs
+function Get-IniSection([string]$txt, [string]$sectionName) {
+    if (-not $txt) { return '' }
+    $esc = [regex]::Escape($sectionName)
+    $m = [regex]::Match($txt, "(?ms)^\s*\[$esc\]\s*\r?\n(.*?)(?=^\s*\[|\z)")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $txt
+}
+
 function Get-IniValue([string]$txt, [string]$key) {
     $m = [regex]::Match($txt, "(?m)^\s*$([regex]::Escape($key))\s*=\s*([^\r\n;]+)")
     if ($m.Success) { return $m.Groups[1].Value.Trim() }
@@ -282,38 +290,71 @@ $valSessions = New-Object System.Collections.Generic.List[object]
 
 if ($valInstalled) {
     Add-DetectedGame 'VALORANT' 'Riot Games'
-    $valIni = Get-ChildItem $valCfgDir -Recurse -Filter 'RiotUserSettings.ini' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+    # Find active Riot account PUUID from RiotLocalMachine.ini
+    $activeValUser = ''
+    $valRlm = Join-Path $valCfgDir 'Windows\RiotLocalMachine.ini'
+    if (Test-Path -LiteralPath $valRlm) {
+        $rlmTxt = Get-Content -LiteralPath $valRlm -Raw -ErrorAction SilentlyContinue
+        if ($rlmTxt -match 'LastKnownUser\s*=\s*([0-9a-fA-F\-]+)') {
+            $activeValUser = $matches[1].Trim()
+        }
+    }
+
+    $valIni = $null
+    if ($activeValUser) {
+        $valIni = Get-ChildItem -LiteralPath $valCfgDir -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like "${activeValUser}*" } |
+            ForEach-Object { Join-Path $_.FullName 'Windows\RiotUserSettings.ini' } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            ForEach-Object { Get-Item -LiteralPath $_ } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+    }
+    if (-not $valIni) {
+        $valIni = Get-ChildItem -LiteralPath $valCfgDir -Recurse -Filter 'RiotUserSettings.ini' -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+    }
+
     if ($valIni) {
         $iniTxt = Get-Content -LiteralPath $valIni.FullName -Raw -ErrorAction SilentlyContinue
         $fpsLimitStr = 'Ilimitado'
         $isCapped = $false
-        if ($iniTxt -match 'LimitFramerateAlways=True') {
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?LimitFramerateAlways=True') {
             $isCapped = $true
-            $capVal = if ($iniTxt -match 'MaxFramerateAlways=([\d\.]+)') { $matches[1] } else { '?' }
+            $capVal = if ($iniTxt -match '(?m)^(?:EAres\w+::)?MaxFramerateAlways=([\d\.]+)') { $matches[1] } else { '?' }
             $fpsLimitStr = "Travado em $capVal"
             [void]$valGameChecks.Add((New-GameCheck 'val_cap' 'Limite de FPS' $fpsLimitStr 'warn' 'Alto' 'O jogo não passa do limite configurado, aumentando a latência.' 'VALORANT -> Vídeo -> Limitar FPS Sempre = Desligado.' '' 'config'))
         } else {
             [void]$valGameChecks.Add((New-GameCheck 'val_cap' 'Limite de FPS' 'Ilimitado' 'ok' 'Alto' 'FPS liberado para máxima fluidez e menor latência.' '' '' 'config'))
         }
-        $rawInputOn = ($iniTxt -match 'RawInputBuffer=True')
-        if ($rawInputOn) {
-            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Ligado' 'ok' 'Medio' 'Reduz uso de CPU ao mover mouses de alto polling rate (1000Hz+).' '' '' 'config'))
+
+        # Riot removed the Raw Input Buffer toggle and made it always active natively
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?RawInputBuffer=False') {
+            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Desligado' 'warn' 'Medio' 'Configuração antiga com RawInputBuffer=False encontrada no arquivo INI.' 'Remova a linha RawInputBuffer=False do RiotUserSettings.ini (a Riot já mantém ativo nativamente).' '' 'config'))
         } else {
-            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Desligado' 'warn' 'Medio' 'Pode gerar overhead de CPU em movimentos rápidos.' 'VALORANT -> Geral -> Mouse -> ligar Buffer de Entrada Bruta.' '' 'config'))
+            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Ativo (Nativo no VALORANT)' 'ok' 'Baixo' 'A Riot tornou o Buffer de Entrada Bruta nativo e sempre ativo no VALORANT.' '' '' 'config'))
         }
+
         $reflexStr = 'Padrão'
-        if ($iniTxt -match 'NvidiaReflex=(\w+)') { $reflexStr = $matches[1] }
-        elseif ($iniTxt -match 'LatencyFlashIndicator=True') { $reflexStr = 'Reflex ativo' }
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?NvidiaReflexLowLatencySetting=(\d+)') {
+            $rv = $matches[1]
+            $reflexStr = switch ($rv) { '0' { 'Desligado' } '1' { 'Ligado' } '2' { 'Ligado + Boost' } default { "Modo $rv" } }
+        } elseif ($iniTxt -match '(?m)^(?:EAres\w+::)?NvidiaReflex=(\w+)') {
+            $reflexStr = $matches[1]
+        }
         if ($hasNvidia) {
-            if ($reflexStr -match '^(On|OnPlusBoost|Reflex ativo)$') {
+            if ($reflexStr -match '^(Ligado|Ligado \+ Boost|On|OnPlusBoost)$') {
                 [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' $reflexStr 'ok' 'Medio' 'Fila de renderização reduzida para menor input lag.' '' '' 'config'))
-            } elseif ($reflexStr -eq 'Off') {
+            } elseif ($reflexStr -match '^(Desligado|Off)$') {
                 [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' 'Desligado' 'warn' 'Medio' 'Reflex reduz latência entre clique e quadro exibido em GPUs NVIDIA.' 'VALORANT -> Vídeo -> Geral -> NVIDIA Reflex Baixa Latência = Ligado (+ Boost).' '' 'config'))
             } else {
                 [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' $reflexStr 'info' 'Baixo' 'Confira em VALORANT -> Vídeo -> Geral -> NVIDIA Reflex.' '' '' 'config'))
             }
         }
-        if ($iniTxt -match 'bUseMultithreadedRendering=(True|False)') {
+
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?(?:bUseMultithreadedRendering|MultithreadedRendering)=(True|False)') {
             $mtOn = ($matches[1] -eq 'True')
             if ($mtOn) {
                 [void]$valGameChecks.Add((New-GameCheck 'val_mt' 'Renderização Multithread' 'Ligada' 'ok' 'Alto' 'Aproveita múltiplos núcleos da CPU para FPS bem mais alto.' '' '' 'config'))
@@ -321,27 +362,78 @@ if ($valInstalled) {
                 [void]$valGameChecks.Add((New-GameCheck 'val_mt' 'Renderização Multithread' 'Desligada' 'action' 'Alto' 'Desligar isso causa perda severa de FPS em CPUs multi-core.' 'VALORANT -> Vídeo -> Qualidade dos Gráficos -> Renderização Multithread = Ligado.' '' 'config'))
             }
         }
-        if ($iniTxt -match 'Bloom=(True|False)') {
-            $bm = ($matches[1] -eq 'True')
-            [void]$valGameChecks.Add((New-GameCheck 'val_bloom' 'Bloom (Brilho)' $(if ($bm) { 'Ligado' } else { 'Desligado' }) $(if ($bm) { 'warn' } else { 'ok' }) 'Baixo' 'Bloom adiciona brilho extra e um pequeno custo de GPU.' $(if ($bm) { 'VALORANT -> Vídeo -> Gráficos -> Bloom = Desligado.' } else { '' }) '' 'graphics'))
+
+        # Real VALORANT graphics settings (from RiotUserSettings.ini EAres* keys — NOT UE5 ScalabilityGroups!)
+        $valRealIntGfx = @(
+            @{ Key='MaterialQuality'; Id='val_mat'; Name='Qualidade de Material';  MaxOk=1; Imp='Medio' },
+            @{ Key='TextureQuality';  Id='val_tex'; Name='Qualidade de Textura';   MaxOk=1; Imp='Baixo' },
+            @{ Key='DetailQuality';   Id='val_det'; Name='Qualidade de Detalhes';  MaxOk=1; Imp='Medio' },
+            @{ Key='UIQuality';       Id='val_ui';  Name='Qualidade da Interface'; MaxOk=1; Imp='Baixo' }
+        )
+        foreach ($vg in $valRealIntGfx) {
+            if ($iniTxt -match "(?m)^(?:EAres\w+::)?$($vg.Key)=(\d+)") {
+                $iv = [int]$matches[1]
+                $ln = switch ($iv) { 0 { 'Baixo' } 1 { 'Médio' } 2 { 'Alto' } default { "Nível $iv" } }
+                $st = if ($iv -le $vg.MaxOk) { 'ok' } else { 'warn' }
+                $fx = if ($st -eq 'warn') { "VALORANT -> Vídeo -> Qualidade dos Gráficos -> $($vg.Name) = Baixo." } else { '' }
+                [void]$valGameChecks.Add((New-GameCheck $vg.Id $vg.Name $ln $st $vg.Imp 'Configuração real lida do RiotUserSettings.ini.' $fx '' 'graphics'))
+            }
         }
-        if ($iniTxt -match 'Distortion=(True|False)') {
-            $ds = ($matches[1] -eq 'True')
-            [void]$valGameChecks.Add((New-GameCheck 'val_distortion' 'Distorção' $(if ($ds) { 'Ligada' } else { 'Desligada' }) $(if ($ds) { 'warn' } else { 'ok' }) 'Baixo' 'Efeitos de distorção atrapalham leitura limpa em habilidades.' $(if ($ds) { 'VALORANT -> Vídeo -> Gráficos -> Distorção = Desligado.' } else { '' }) '' 'graphics'))
-        }
-        if ($iniTxt -match 'CastShadows=(True|False)') {
+
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?(?:ShadowsEnabled|CastShadows)=(True|False)') {
             $csOn = ($matches[1] -eq 'True')
-            [void]$valGameChecks.Add((New-GameCheck 'val_shadows' 'Projetar Sombras' $(if ($csOn) { 'Ligado' } else { 'Desligado' }) $(if ($csOn) { 'warn' } else { 'ok' }) 'Medio' 'Sombras dinâmicas pesam em CPU/GPU no VALORANT.' $(if ($csOn) { 'VALORANT -> Vídeo -> Gráficos -> Projetar Sombras = Desligado.' } else { '' }) '' 'graphics'))
+            [void]$valGameChecks.Add((New-GameCheck 'val_shadows' 'Projetar Sombras' $(if ($csOn) { 'Ligado' } else { 'Desligado' }) $(if ($csOn) { 'warn' } else { 'ok' }) 'Medio' 'Sombras dinâmicas pesam em CPU/GPU no VALORANT.' $(if ($csOn) { 'VALORANT -> Vídeo -> Qualidade dos Gráficos -> Projetar Sombras = Desligado.' } else { '' }) '' 'graphics'))
         }
+
+        if ($iniTxt -match '(?m)^(?:EAres\w+::)?BloomQuality=(\d+)') {
+            $bmOn = ([int]$matches[1] -gt 0)
+            [void]$valGameChecks.Add((New-GameCheck 'val_bloom' 'Bloom' $(if ($bmOn) { 'Ligado' } else { 'Desligado' }) $(if ($bmOn) { 'warn' } else { 'ok' }) 'Baixo' 'Bloom adiciona brilho extra e um pequeno custo de GPU.' $(if ($bmOn) { 'VALORANT -> Vídeo -> Qualidade dos Gráficos -> Bloom = Desligado.' } else { '' }) '' 'graphics'))
+        } elseif ($iniTxt -match '(?m)^(?:EAres\w+::)?Bloom=(True|False)') {
+            $bmOn = ($matches[1] -eq 'True')
+            [void]$valGameChecks.Add((New-GameCheck 'val_bloom' 'Bloom' $(if ($bmOn) { 'Ligado' } else { 'Desligado' }) $(if ($bmOn) { 'warn' } else { 'ok' }) 'Baixo' 'Bloom adiciona brilho extra e um pequeno custo de GPU.' $(if ($bmOn) { 'VALORANT -> Vídeo -> Qualidade dos Gráficos -> Bloom = Desligado.' } else { '' }) '' 'graphics'))
+        }
+
+        $valRealBoolGfx = @(
+            @{ Key='Distortion';             Id='val_distortion'; Name='Distorção';             Imp='Baixo'; Tip='Efeitos de distorção atrapalham leitura limpa em habilidades.' },
+            @{ Key='Vignette';               Id='val_vignette';   Name='Vinheta';               Imp='Baixo'; Tip='Vinheta escurece as bordas da tela sem vantagem competitiva.' },
+            @{ Key='ImproveClarity';         Id='val_clarity';    Name='Melhorar Nitidez';      Imp='Baixo'; Tip='Consome GPU extra e adiciona contraste artificial.' },
+            @{ Key='ExperimentalSharpening'; Id='val_sharpen';    Name='Nitidez Experimental';  Imp='Baixo'; Tip='Pós-processamento opcional com pequeno custo de GPU.' }
+        )
+        foreach ($vb in $valRealBoolGfx) {
+            if ($iniTxt -match "(?m)^(?:EAres\w+::)?$($vb.Key)=(True|False)") {
+                $isOn = ($matches[1] -eq 'True')
+                [void]$valGameChecks.Add((New-GameCheck $vb.Id $vb.Name $(if ($isOn) { 'Ligado' } else { 'Desligado' }) $(if ($isOn) { 'warn' } else { 'ok' }) $vb.Imp $vb.Tip $(if ($isOn) { "VALORANT -> Vídeo -> Qualidade dos Gráficos -> $($vb.Name) = Desligado." } else { '' }) '' 'graphics'))
+            }
+        }
+
         $valConfig = [ordered]@{
             fpsLimit       = $fpsLimitStr
             isCapped       = $isCapped
-            rawInputBuffer = [bool]$rawInputOn
+            rawInputBuffer = $true
             reflex         = $reflexStr
         }
     }
 
-    $valGus = Get-ChildItem $valCfgDir -Recurse -Filter 'GameUserSettings.ini' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    # Only read real display keys (VSync & FullscreenMode) from GameUserSettings.ini
+    # NEVER read [ScalabilityGroups] sg.* in VALORANT — UE5 writes unused default =3 values there!
+    $valGus = $null
+    if ($activeValUser) {
+        $valGus = Get-ChildItem -LiteralPath $valCfgDir -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like "${activeValUser}*" } |
+            ForEach-Object {
+                Join-Path $_.FullName 'WindowsClient\GameUserSettings.ini'
+                Join-Path $_.FullName 'Windows\GameUserSettings.ini'
+            } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            ForEach-Object { Get-Item -LiteralPath $_ } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+    }
+    if (-not $valGus) {
+        $valGus = Get-ChildItem -LiteralPath $valCfgDir -Recurse -Filter 'GameUserSettings.ini' -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+    }
     if ($valGus) {
         $gTxt = Get-Content -LiteralPath $valGus.FullName -Raw -ErrorAction SilentlyContinue
         if ($gTxt) {
@@ -350,28 +442,12 @@ if ($valInstalled) {
                 [void]$valGameChecks.Add((New-GameCheck 'val_vsync' 'VSync' $(if ($bvs -eq 'True') { 'Ligado' } else { 'Desligado' }) $(if ($bvs -eq 'True') { 'action' } else { 'ok' }) 'Alto' 'VSync aumenta consideravelmente o input lag no VALORANT.' $(if ($bvs -eq 'True') { 'VALORANT -> Vídeo -> Geral -> VSync = Desligado.' } else { '' }) '' 'config'))
             }
             $fm = Get-IniValue $gTxt 'FullscreenMode'
+            if ($null -eq $fm) { $fm = Get-IniValue $gTxt 'LastConfirmedFullscreenMode' }
+            if ($null -eq $fm) { $fm = Get-IniValue $gTxt 'PreferredFullscreenMode' }
             if ($null -ne $fm) {
                 $fmLbl = switch ($fm) { '0' { 'Tela Cheia' } '1' { 'Sem Bordas' } default { 'Janela' } }
                 $fmSt = if ($fm -eq '0') { 'ok' } elseif ($fm -eq '1') { 'info' } else { 'warn' }
                 [void]$valGameChecks.Add((New-GameCheck 'val_mode' 'Modo de Exibição' $fmLbl $fmSt 'Medio' 'Tela Cheia Exclusiva reduz a latência de apresentação.' $(if ($fmSt -eq 'warn') { 'VALORANT -> Vídeo -> Geral -> Modo de Exibição = Tela Cheia.' } else { '' }) '' 'config'))
-            }
-            $valSg = @(
-                @{ Key='sg.MaterialQuality';    Id='val_mat';    Name='Qualidade de Materiais'; MaxOk=1; Imp='Medio' },
-                @{ Key='sg.TextureQuality';     Id='val_tex';    Name='Qualidade de Texturas';  MaxOk=1; Imp='Baixo' },
-                @{ Key='sg.DetailQuality';      Id='val_det';    Name='Qualidade de Detalhes';  MaxOk=1; Imp='Medio' },
-                @{ Key='sg.ShadowQuality';      Id='val_shq';    Name='Qualidade de Sombras';   MaxOk=0; Imp='Medio' },
-                @{ Key='sg.EffectsQuality';     Id='val_eff';    Name='Qualidade de Efeitos';   MaxOk=1; Imp='Medio' },
-                @{ Key='sg.PostProcessQuality'; Id='val_pp';     Name='Pós-Processamento';      MaxOk=0; Imp='Baixo' }
-            )
-            foreach ($sg in $valSg) {
-                $rv = Get-IniValue $gTxt $sg.Key
-                if ($null -eq $rv) { continue }
-                $iv = 0
-                if (-not [int]::TryParse($rv, [ref]$iv)) { continue }
-                $ln = switch ($iv) { 0 { 'Baixo' } 1 { 'Médio' } 2 { 'Alto' } default { "Nível $iv" } }
-                $st = if ($iv -le $sg.MaxOk) { 'ok' } else { 'warn' }
-                $fx = if ($st -eq 'warn') { "VALORANT -> Vídeo -> Qualidade dos Gráficos -> $($sg.Name) = Baixo." } else { '' }
-                [void]$valGameChecks.Add((New-GameCheck $sg.Id $sg.Name $ln $st $sg.Imp 'Competitivo prefere gráficos leves para máxima clareza e 1% lows.' $fx '' 'graphics'))
             }
         }
     }
@@ -424,7 +500,7 @@ if ($valInstalled) {
     }
 }
 
-Register-SupportedGame 'valorant' 'VALORANT' 'FPS / Competitivo' 'Riot Games' $valInstalled 'auto' ($null -ne $valConfig) ((@($valGameChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) @('ram_xmp','vbs','sec_boot','power','mmcss','pwr_throttle','udp_ports','tcp_rsc','vpn_warp','mouse_acc','recorders','heavy_apps') $valGameChecks $(if ($valConfig) { "$($valConfig.fpsLimit) · Raw Input $(if ($valConfig.rawInputBuffer) {'ON'} else {'OFF'})" } else { '' }) 'Histórico de FPS automático + teste de ping Riot.'
+Register-SupportedGame 'valorant' 'VALORANT' 'FPS / Competitivo' 'Riot Games' $valInstalled 'auto' ($null -ne $valConfig) ((@($valGameChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) @('ram_xmp','vbs','sec_boot','mon_max_hz','power','pwr_sub','mmcss','pwr_throttle','udp_ports','tcp_rsc','vpn_warp','mouse_acc','recorders','heavy_apps') $valGameChecks $(if ($valConfig) { "$($valConfig.fpsLimit) · Reflex $($valConfig.reflex)" } else { '' }) 'Histórico de FPS automático + teste de ping Riot.'
 
 # ==========================================================
 # 2. COUNTER-STRIKE 2 (CS2) — Config + Deep Graphics (NO cl_showfps!)
@@ -504,11 +580,26 @@ if ($lolInstalled) {
             }
             if ($lt -match 'FrameCapType\s*=\s*(\d+)') {
                 $fc = $matches[1]
-                $lolFrameCap = switch ($fc) { '0' { 'Ilimitado' } '2' { 'Ilimitado' } '3' { '60 FPS' } '4' { '80 FPS' } '5' { '120 FPS' } '6' { '144 FPS' } '7' { '200 FPS' } '8' { '240 FPS' } default { "Tipo $fc" } }
-                if ($fc -eq '0' -or $fc -eq '2' -or $fc -eq '6' -or $fc -eq '7' -or $fc -eq '8') {
+                $fcInt = [int]$fc
+                $lolFrameCap = switch ($fc) {
+                    '0'  { 'Ilimitado' }
+                    '2'  { 'Ilimitado' }
+                    '3'  { '60 FPS' }
+                    '4'  { '80 FPS' }
+                    '5'  { '120 FPS' }
+                    '6'  { '144 FPS' }
+                    '7'  { '200 FPS' }
+                    '8'  { '240 FPS' }
+                    '9'  { '200 FPS' }
+                    '10' { 'Ilimitado' }
+                    default { if ($fcInt -ge 6) { "Alto/Ilimitado (Tipo $fc)" } else { "Tipo $fc" } }
+                }
+                if ($fcInt -eq 0 -or $fcInt -eq 2 -or $fcInt -ge 6) {
                     [void]$lolGameChecks.Add((New-GameCheck 'lol_cap' 'Limite de FPS' $lolFrameCap 'ok' 'Medio' 'Limite alto ou ilimitado para boa fluidez.' '' '' 'config'))
                 } elseif ($fc -eq '3' -or $fc -eq '4') {
                     [void]$lolGameChecks.Add((New-GameCheck 'lol_cap' 'Limite de FPS' $lolFrameCap 'warn' 'Medio' 'Limite baixo pode aumentar latência visual em monitores rápidos.' 'LoL -> Vídeo -> Limite de FPS = Sem limite ou 144+.' '' 'config'))
+                } else {
+                    [void]$lolGameChecks.Add((New-GameCheck 'lol_cap' 'Limite de FPS' $lolFrameCap 'info' 'Baixo' 'Limite intermediário configurado.' '' '' 'config'))
                 }
             }
             if ($lt -match 'PreferDX9LegacyMode\s*=\s*1') {
@@ -611,7 +702,7 @@ $lolInfo = [ordered]@{
     fpsSupport = 'auto'
     sessions   = $lolSessions.ToArray()
 }
-Register-SupportedGame 'lol' 'League of Legends' 'MOBA / Esporte' 'Riot Games' $lolInstalled 'auto' $lolParsed (($lolGameChecks | Where-Object { $_.group -eq 'graphics' }).Count -gt 0) @('ram_xmp','vbs','power','mmcss','udp_ports','tcp_rsc','vpn_warp','recorders','heavy_apps') $lolGameChecks "$lolMode · Limite $lolFrameCap" 'Histórico de FPS 100% automático (r3dlog.txt).'
+Register-SupportedGame 'lol' 'League of Legends' 'MOBA / Esporte' 'Riot Games' $lolInstalled 'auto' $lolParsed (($lolGameChecks | Where-Object { $_.group -eq 'graphics' }).Count -gt 0) @('ram_xmp','vbs','mon_max_hz','power','mmcss','udp_ports','tcp_rsc','vpn_warp','recorders','heavy_apps') $lolGameChecks "$lolMode · Limite $lolFrameCap" 'Histórico de FPS 100% automático (r3dlog.txt).'
 
 # ==========================================================
 # 4. MINECRAFT (Java & Bedrock) — Config + Deep Graphics + Opt-In FPS

@@ -94,9 +94,9 @@ fn js_call(fn_name: &str, arg: &str) -> String {
 }
 
 fn run_self_test() -> ! {
-    let semver_ok = is_newer_version("v3.2.0", APP_VERSION)
+    let semver_ok = is_newer_version("v3.1.2", APP_VERSION)
         && !is_newer_version(APP_VERSION, APP_VERSION)
-        && !is_newer_version("3.0.0", APP_VERSION)
+        && !is_newer_version("3.1.0", APP_VERSION)
         && is_newer_version("v4.0.0", APP_VERSION)
         && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.2.0/PCPulse.exe"))
         && !allowed_release_url("https://evil.example/PCPulse.exe");
@@ -188,14 +188,27 @@ fn run_self_test() -> ! {
                 "val_sessions={val_sessions} lol_sessions={lol_sessions} mc_sessions={mc_sessions} running_apps={}",
                 v["runningApps"].as_array().map(|a| a.len()).unwrap_or(0)
             );
+            let val_ded_ids: Vec<&str> = v["gameScores"]["valorant"]["deductions"]
+                .as_array()
+                .map(|arr| arr.iter().filter_map(|d| d["id"].as_str()).collect())
+                .unwrap_or_default();
+            let val_gfx_cnt = v["gameScores"]["valorant"]["graphicsChecks"]
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let val_cfg_cnt = v["gameScores"]["valorant"]["configChecks"]
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(0);
             println!(
-                "val_score={} cs2_score={} lol_score={} mc_score={} deadlock_score={} rl_score={}",
+                "val_score={} cs2_score={} lol_score={} mc_score={} deadlock_score={} rl_score={} val_cfg={val_cfg_cnt} val_gfx={val_gfx_cnt} val_ded={:?}",
                 v["gameScores"]["valorant"]["score"],
                 v["gameScores"]["cs2"]["score"],
                 v["gameScores"]["lol"]["score"],
                 v["gameScores"]["minecraft"]["score"],
                 v["gameScores"]["deadlock"]["score"],
-                v["gameScores"]["rocket_league"]["score"]
+                v["gameScores"]["rocket_league"]["score"],
+                val_ded_ids
             );
             let ota = check_for_update(false);
             println!(

@@ -56,25 +56,26 @@ if (Test-Path $rlIni) {
     $rTxt = Get-Content -LiteralPath $rlIni -Raw -ErrorAction SilentlyContinue
     if ($rTxt) {
         $rlParsed = $true
-        if ($rTxt -match '(?m)^\s*Fullscreen\s*=\s*(True|False)') {
+        $rlSys = Get-IniSection $rTxt 'SystemSettings'
+        if ($rlSys -match '(?m)^\s*Fullscreen\s*=\s*(True|False)') {
             $fsOn = ($matches[1] -eq 'True')
-            $bw = Get-IniValue $rTxt 'Borderless'
+            $bw = Get-IniValue $rlSys 'Borderless'
             $mTxt = if ($fsOn) { 'Tela Cheia' } elseif ($bw -eq 'True') { 'Sem Bordas' } else { 'Janela' }
             $st = if ($fsOn) { 'ok' } elseif ($bw -eq 'True') { 'info' } else { 'warn' }
             [void]$rlChecks.Add((New-GameCheck 'rl_mode' 'Modo de Tela' $mTxt $st 'Medio' 'Tela Cheia reduz input lag nos flips e aéreos.' $(if ($st -eq 'warn') { 'Rocket League -> Vídeo -> Modo de Exibição = Tela Cheia.' } else { '' }) '' 'config'))
             $rlSum = $mTxt
         }
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'UseVsync' 'rl_vsync' 'VSync' $true 'Alto' 'VSync gera atraso perceptível de resposta no controle/teclado.' 'Rocket League -> Vídeo -> desmarque Sincronização Vertical.' 'config')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'DynamicShadows' 'rl_shadows' 'Sombras Dinâmicas' $true 'Medio' 'Sombras dinâmicas pesam em estádios mais detalhados.' 'Desative Sombras Dinâmicas para mais estabilidade.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'Bloom' 'rl_bloom' 'Bloom (Brilho)' $true 'Baixo' 'Brilho excessivo atrapalha leitura limpa da bola.' 'Rocket League -> Vídeo -> desmarque Bloom.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'MotionBlur' 'rl_motionblur' 'Motion Blur' $true 'Baixo' 'Desfoque prejudica clareza em giros rápidos.' 'Rocket League -> Vídeo -> desmarque Desfoque de Movimento.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'AmbientOcclusion' 'rl_ao' 'Oclusão Ambiental' $true 'Medio' 'Custo extra de GPU sem ganho competitivo.' 'Rocket League -> Vídeo -> desmarque Oclusão Ambiental.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'DepthOfField' 'rl_dof' 'Profundidade de Campo' $true 'Baixo' 'Desfoca fundo sem necessidade.' 'Rocket League -> Vídeo -> desmarque Profundidade de Campo.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'LensFlares' 'rl_flares' 'Lens Flares' $true 'Baixo' 'Reflexos de lente poluem a visão.' 'Rocket League -> Vídeo -> desmarque Brilho de Lente.' 'graphics')
-        [void](Parse-IniBoolCheck $rlChecks $rTxt 'bAllowLightShafts' 'rl_lightshafts' 'Raios de Luz' $true 'Baixo' 'Raios de luz adicionam custo extra de GPU.' 'Rocket League -> Vídeo -> desmarque Raios de Luz.' 'graphics')
-        if ($rTxt -match '(?m)^\s*ResX\s*=\s*(\d+)' -and $rTxt -match '(?m)^\s*ResY\s*=\s*(\d+)') {
-            $rx = ([regex]::Match($rTxt, '(?m)^\s*ResX\s*=\s*(\d+)')).Groups[1].Value
-            $ry = ([regex]::Match($rTxt, '(?m)^\s*ResY\s*=\s*(\d+)')).Groups[1].Value
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'UseVsync' 'rl_vsync' 'VSync' $true 'Alto' 'VSync gera atraso perceptível de resposta no controle/teclado.' 'Rocket League -> Vídeo -> desmarque Sincronização Vertical.' 'config')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'DynamicShadows' 'rl_shadows' 'Sombras Dinâmicas' $true 'Medio' 'Sombras dinâmicas pesam em estádios mais detalhados.' 'Desative Sombras Dinâmicas para mais estabilidade.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'Bloom' 'rl_bloom' 'Bloom (Brilho)' $true 'Baixo' 'Brilho excessivo atrapalha leitura limpa da bola.' 'Rocket League -> Vídeo -> desmarque Bloom.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'MotionBlur' 'rl_motionblur' 'Motion Blur' $true 'Baixo' 'Desfoque prejudica clareza em giros rápidos.' 'Rocket League -> Vídeo -> desmarque Desfoque de Movimento.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'AmbientOcclusion' 'rl_ao' 'Oclusão Ambiental' $true 'Medio' 'Custo extra de GPU sem ganho competitivo.' 'Rocket League -> Vídeo -> desmarque Oclusão Ambiental.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'DepthOfField' 'rl_dof' 'Profundidade de Campo' $true 'Baixo' 'Desfoca fundo sem necessidade.' 'Rocket League -> Vídeo -> desmarque Profundidade de Campo.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'LensFlares' 'rl_flares' 'Lens Flares' $true 'Baixo' 'Reflexos de lente poluem a visão.' 'Rocket League -> Vídeo -> desmarque Brilho de Lente.' 'graphics')
+        [void](Parse-IniBoolCheck $rlChecks $rlSys 'bAllowLightShafts' 'rl_lightshafts' 'Raios de Luz' $true 'Baixo' 'Raios de luz adicionam custo extra de GPU.' 'Rocket League -> Vídeo -> desmarque Raios de Luz.' 'graphics')
+        if ($rlSys -match '(?m)^\s*ResX\s*=\s*(\d+)' -and $rlSys -match '(?m)^\s*ResY\s*=\s*(\d+)') {
+            $rx = ([regex]::Match($rlSys, '(?m)^\s*ResX\s*=\s*(\d+)')).Groups[1].Value
+            $ry = ([regex]::Match($rlSys, '(?m)^\s*ResY\s*=\s*(\d+)')).Groups[1].Value
             $rlSum = "${rx}x${ry}" + $(if ($rlSum) { " · $rlSum" } else { '' })
         }
     }
@@ -303,7 +304,7 @@ $rbxParsed = $false
 if (Test-Path $rbxXml) {
     try {
         [xml]$rx = Get-Content -LiteralPath $rbxXml -Raw -ErrorAction SilentlyContinue
-        $gLevel = ($rx.SelectNodes("//int[@name='SavedQualityLevel']") | Select-Object -First 1).InnerText
+        $gLevel = ($rx.SelectNodes("//*[@name='SavedQualityLevel']") | Select-Object -First 1).InnerText
         if ($null -ne $gLevel) {
             $rbxParsed = $true
             $gl = [int]$gLevel
@@ -311,7 +312,7 @@ if (Test-Path $rbxXml) {
             $st = if ($gl -le 7) { 'ok' } else { 'info' }
             [void]$rbxChecks.Add((New-GameCheck 'rbx_gfx' 'Qualidade Gráfica' $glTxt $st 'Medio' 'Níveis 8-10 podem pesar em experiências pesadas.' $(if ($gl -gt 7) {'Se houver queda de FPS, reduza para 5-7.'} else {''}) '' 'graphics'))
         }
-        $fs = ($rx.SelectNodes("//bool[@name='Fullscreen']") | Select-Object -First 1).InnerText
+        $fs = ($rx.SelectNodes("//*[@name='Fullscreen']") | Select-Object -First 1).InnerText
         if ($null -ne $fs) {
             $rbxParsed = $true
             [void]$rbxChecks.Add((New-GameCheck 'rbx_mode' 'Tela Cheia' $(if ($fs -eq 'true') {'Ligada'} else {'Janela'}) $(if ($fs -eq 'true') {'ok'} else {'info'}) 'Baixo' 'Tela cheia ajuda a manter foco e fluidez.' '' '' 'config'))
@@ -421,6 +422,15 @@ if (Test-Path $cpJson) {
     $ct = Get-Content -LiteralPath $cpJson -Raw -ErrorAction SilentlyContinue
     if ($ct) {
         $cpParsed = $true
+        if ($ct -match '"name"\s*:\s*"VSync"[^}]*"value"\s*:\s*"([^"]+)"') {
+            $vsVal = $matches[1]
+            $vsOff = ($vsVal -match 'Off$')
+            [void]$cpChecks.Add((New-GameCheck 'cp_vsync' 'VSync' $(if ($vsOff) {'Desligado'} else {$vsVal}) $(if ($vsOff) {'ok'} else {'warn'}) 'Medio' 'VSync adiciona input lag em Cyberpunk 2077.' $(if (-not $vsOff) {'Cyberpunk -> Vídeo -> VSync = Desligado.'} else {''}) '' 'config'))
+        }
+        if ($ct -match '"name"\s*:\s*"DLSS"[^}]*"value"\s*:\s*"([^"]+)"') {
+            $dlssVal = $matches[1]
+            [void]$cpChecks.Add((New-GameCheck 'cp_dlss' 'Upscaling DLSS' $dlssVal 'info' 'Baixo' 'DLSS ajuda a manter FPS alto em resoluções pesadas ou com Ray Tracing.' '' '' 'graphics'))
+        }
         if ($ct -match '"name"\s*:\s*"RayTracing"[^}]*"value"\s*:\s*(true|false)') {
             $rtOn = ($matches[1] -eq 'true')
             [void]$cpChecks.Add((New-GameCheck 'cp_rt' 'Ray Tracing' $(if ($rtOn) {'Ligado'} else {'Desligado'}) $(if ($rtOn) {'info'} else {'ok'}) 'Alto' 'Ray Tracing pesa muito; use com DLSS/FSR se quiser ligar.' '' '' 'graphics'))
