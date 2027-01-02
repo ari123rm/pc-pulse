@@ -1,8 +1,7 @@
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use std::env;
 use std::fs;
 use std::os::windows::process::CommandExt;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::time::Instant;
 
 use crate::core::logger::{log_line, truncate_chars};
@@ -17,9 +16,25 @@ const SCANNER_30: &str = include_str!("../scanner/30_games_core.ps1");
 const SCANNER_40: &str = include_str!("../scanner/40_games_catalog.ps1");
 const SCANNER_90: &str = include_str!("../scanner/90_finalize.ps1");
 
-pub fn encode_utf16le_b64(script: &str) -> String {
-    let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    B64.encode(bytes)
+pub fn run_ps_script_status(tag: &str, script: &str) -> std::io::Result<ExitStatus> {
+    let pid = std::process::id();
+    let tmp_ps1 = env::temp_dir().join(format!("pcpulse_{tag}_{pid}.ps1"));
+    let mut bytes = Vec::with_capacity(3 + script.len());
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(script.as_bytes());
+    fs::write(&tmp_ps1, bytes)?;
+    let res = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            &tmp_ps1.to_string_lossy(),
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+    let _ = fs::remove_file(&tmp_ps1);
+    res
 }
 
 pub fn build_scanner_script() -> String {
@@ -209,11 +224,7 @@ $json = $list.ToArray() | ConvertTo-Json -Depth 4 -Compress
 [System.IO.File]::WriteAllText('{out_esc}', $json, [System.Text.UTF8Encoding]::new($false))
 "#
     );
-    let encoded = encode_utf16le_b64(&ps);
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
+    let status = run_ps_script_status("valnet", &ps)
         .map_err(|e| format!("Falha ao executar teste de rede: {e}"))?;
     if !status.success() {
         let _ = fs::remove_file(&tmp_out);

@@ -42,12 +42,14 @@ jobs:
               Write-Output "Tag $tag already exists — skipping automatic release."
               "should_release=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
               "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              "ver=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
               exit 0
             }
           }
           Write-Output "Preparing release for $tag"
           "should_release=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "ver=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           exit 0
 
       - name: Install Rust toolchain
@@ -58,11 +60,11 @@ jobs:
         if: steps.meta.outputs.should_release == 'true'
         run: cargo build --release --locked --bin PCPulse
 
-      - name: Build PCPulse_Setup
+      - name: Build PCPulse_Setup (Rust check)
         if: steps.meta.outputs.should_release == 'true'
         run: cargo build --release --locked --bin PCPulse_Setup
 
-      - name: Verify setup binary and embedded icon
+      - name: Verify Rust binaries and PE metadata
         if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
@@ -76,20 +78,92 @@ jobs:
           }
           Add-Type -AssemblyName System.Drawing
           foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
-            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\$bin")
+            $path = "$PWD\target\release\$bin"
+            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
             if (-not $ic) { throw "Missing embedded icon in $bin" }
             Write-Output "$bin icon OK: $($ic.Width)x$($ic.Height)"
             $ic.Dispose()
+            $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+            Write-Output "$bin PE: Product='$($vi.ProductName)' Version='$($vi.FileVersion)' Company='$($vi.CompanyName)'"
+            if (-not $vi.ProductName -or -not $vi.FileVersion -or -not $vi.CompanyName) {
+              throw "Missing PE VERSIONINFO metadata in $bin"
+            }
           }
+
+      - name: Build official Inno Setup installer & portable ZIP
+        if: steps.meta.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          APP_VER: ${{ steps.meta.outputs.ver }}
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install Inno Setup" }
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          New-Item -ItemType Directory -Force -Path "$PWD\target\installer" | Out-Null
+          & $iscc "/DAppVersion=$env:APP_VER" "$PWD\installer\pcpulse.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Optional Authenticode Code Signing
+        if: steps.meta.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.SIGN_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGN_CERT_BASE64) {
+            Write-Output "SIGN_CERT_BASE64 not configured — skipping Authenticode signing."
+            exit 0
+          }
+          $pfx = "$env:TEMP\pcpulse_codesign.pfx"
+          [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+          $st = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'signtool.exe' | Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $st) { throw "signtool.exe not found" }
+          foreach ($f in @("$PWD\target\release\PCPulse.exe", "$PWD\target\installer\PCPulse_Setup.exe")) {
+            & $st sign /f $pfx /p $env:SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed for $f" }
+          }
+          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+
+      - name: Package portable ZIP
+        if: steps.meta.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          APP_VER: ${{ steps.meta.outputs.ver }}
+        run: |
+          $stage = "$env:TEMP\pcpulse_portable"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "$PWD\target\release\PCPulse.exe" "$stage\PCPulse.exe"
+          $readme = @"
+          PC Pulse v$env:APP_VER (Portable)
+          =================================
+          Execute PCPulse.exe para analisar seu PC e jogos.
+          Codigo-fonte aberto (MIT): https://github.com/ari123rm/pc-pulse
+          Zero telemetria - 100% local.
+          "@
+          [System.IO.File]::WriteAllText("$stage\LEIA-ME.txt", $readme, [System.Text.UTF8Encoding]::new($false))
+          Compress-Archive -Path "$stage\*" -DestinationPath "$PWD\target\installer\PCPulse-portable.zip" -Force
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 
       - name: Generate SHA256SUMS.txt
         if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
+          $items = @(
+            @{ Path = "target/release/PCPulse.exe"; Name = "PCPulse.exe" },
+            @{ Path = "target/installer/PCPulse_Setup.exe"; Name = "PCPulse_Setup.exe" },
+            @{ Path = "target/installer/PCPulse-portable.zip"; Name = "PCPulse-portable.zip" }
+          )
           $lines = @()
-          foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
-            $hash = (Get-FileHash "target/release/$bin" -Algorithm SHA256).Hash.ToLowerInvariant()
-            $lines += "$hash  $bin"
+          foreach ($it in $items) {
+            $hash = (Get-FileHash $it.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($it.Name)"
           }
           [System.IO.File]::WriteAllText(
             "$PWD/SHA256SUMS.txt",
@@ -116,9 +190,9 @@ jobs:
           }
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag target/release/PCPulse.exe target/release/PCPulse_Setup.exe SHA256SUMS.txt --clobber
+            gh release upload $tag target/release/PCPulse.exe target/installer/PCPulse_Setup.exe target/installer/PCPulse-portable.zip SHA256SUMS.txt --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
-            gh release create $tag target/release/PCPulse.exe target/release/PCPulse_Setup.exe SHA256SUMS.txt --title "PC Pulse $tag" --generate-notes
+            gh release create $tag target/release/PCPulse.exe target/installer/PCPulse_Setup.exe target/installer/PCPulse-portable.zip SHA256SUMS.txt --title "PC Pulse $tag" --generate-notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

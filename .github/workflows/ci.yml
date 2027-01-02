@@ -25,7 +25,7 @@ jobs:
       - name: Build PCPulse_Setup
         run: cargo build --release --locked --bin PCPulse_Setup
 
-      - name: Verify setup binary and embedded icon
+      - name: Verify binaries, PE metadata and embedded icon
         shell: pwsh
         run: |
           $out = "$env:TEMP\pcpulse_setup_ci_out.txt"
@@ -38,8 +38,35 @@ jobs:
           }
           Add-Type -AssemblyName System.Drawing
           foreach ($bin in @('PCPulse.exe', 'PCPulse_Setup.exe')) {
-            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\$bin")
+            $path = "$PWD\target\release\$bin"
+            $ic = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
             if (-not $ic) { throw "Missing embedded icon in $bin" }
             Write-Output "$bin icon OK: $($ic.Width)x$($ic.Height)"
             $ic.Dispose()
+            $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+            Write-Output "$bin PE: Product='$($vi.ProductName)' Version='$($vi.FileVersion)' Company='$($vi.CompanyName)'"
+            if (-not $vi.ProductName -or -not $vi.FileVersion -or -not $vi.CompanyName) {
+              throw "Missing PE VERSIONINFO metadata in $bin"
+            }
           }
+
+      - name: Build & verify Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install Inno Setup" }
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          New-Item -ItemType Directory -Force -Path "$PWD\target\installer" | Out-Null
+          & $iscc "/DAppVersion=$ver" "$PWD\installer\pcpulse.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setupPath = "$PWD\target\installer\PCPulse_Setup.exe"
+          if (-not (Test-Path $setupPath)) { throw "Inno Setup output missing: $setupPath" }
+          $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($setupPath)
+          Write-Output "Inno PCPulse_Setup.exe PE: Product='$($vi.ProductName)' Version='$($vi.FileVersion)' Company='$($vi.CompanyName)'"

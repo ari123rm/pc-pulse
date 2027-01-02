@@ -1,6 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde::Deserialize;
 use std::env;
 use std::fs;
@@ -46,13 +45,24 @@ fn is_installed() -> bool {
 }
 
 fn run_ps_hidden(script: &str) -> Result<(), String> {
-    let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let enc = B64.encode(bytes);
+    let pid = std::process::id();
+    let tmp_ps1 = env::temp_dir().join(format!("pcpulse_setup_{pid}.ps1"));
+    let mut bytes = Vec::with_capacity(3 + script.len());
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(script.as_bytes());
+    fs::write(&tmp_ps1, bytes).map_err(|e| e.to_string())?;
     let status = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            &tmp_ps1.to_string_lossy(),
+        ])
         .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map_err(|e| e.to_string())?;
+        .status();
+    let _ = fs::remove_file(&tmp_ps1);
+    let status = status.map_err(|e| e.to_string())?;
     if status.success() {
         Ok(())
     } else {

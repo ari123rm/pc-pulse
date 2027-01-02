@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use crate::core::logger::{log_line, truncate_chars};
-use crate::core::runner::{encode_utf16le_b64, CREATE_NO_WINDOW};
+use crate::core::runner::{run_ps_script_status, CREATE_NO_WINDOW};
 use crate::APP_VERSION;
 
 pub const GITHUB_REPO: &str = "ari123rm/pc-pulse";
@@ -100,11 +100,7 @@ try {{
 }}
 "#
     );
-    let encoded = encode_utf16le_b64(&ps);
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
+    let status = run_ps_script_status("upd_chk", &ps);
 
     let raw = fs::read_to_string(&tmp_out).unwrap_or_default();
     let _ = fs::remove_file(&tmp_out);
@@ -162,11 +158,7 @@ try {{
              $r=Invoke-RestMethod -Uri '{notes_url}' -Headers @{{'User-Agent'='PCPulse/{APP_VERSION}'}} -TimeoutSec 3; \
              if ($r -and $r.body) {{ [System.IO.File]::WriteAllText('{n_esc}', [string]$r.body, [System.Text.UTF8Encoding]::new($false)) }}"
         );
-        let enc_n = encode_utf16le_b64(&ps_notes);
-        let _ = Command::new("powershell")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc_n])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
+        let _ = run_ps_script_status("upd_notes", &ps_notes);
         if let Ok(nt) = fs::read_to_string(&tmp_notes) {
             notes = truncate_chars(nt.trim(), 320);
         }

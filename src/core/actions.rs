@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use crate::core::logger::log_line;
-use crate::core::runner::{encode_utf16le_b64, run_clean_temp, CREATE_NO_WINDOW};
+use crate::core::runner::{run_clean_temp, run_ps_script_status, CREATE_NO_WINDOW};
 
 pub fn set_clipboard(text: &str) -> Result<(), String> {
     let tmp = env::temp_dir().join("pc_pulse_clip.txt");
@@ -156,11 +156,7 @@ $msg = if ($parts.Count -gt 0) {{ "Concluído: " + ($parts -join " · ") + "." }
 [System.IO.File]::WriteAllText('{out_esc}', $msg, [System.Text.UTF8Encoding]::new($false))
 "#
     );
-    let encoded = encode_utf16le_b64(&ps);
-    let res = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
+    let res = run_ps_script_status("apps", &ps);
     let _ = fs::remove_file(&tmp_in);
 
     match res {

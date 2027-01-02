@@ -94,9 +94,9 @@ fn js_call(fn_name: &str, arg: &str) -> String {
 }
 
 fn run_self_test() -> ! {
-    let semver_ok = is_newer_version("v3.2.1", APP_VERSION)
+    let semver_ok = is_newer_version("v3.2.2", APP_VERSION)
         && !is_newer_version(APP_VERSION, APP_VERSION)
-        && !is_newer_version("3.1.1", APP_VERSION)
+        && !is_newer_version("3.2.0", APP_VERSION)
         && is_newer_version("v4.0.0", APP_VERSION)
         && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.3.0/PCPulse.exe"))
         && !allowed_release_url("https://evil.example/PCPulse.exe");

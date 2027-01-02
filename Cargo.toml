@@ -1,6 +1,6 @@
 [package]
 name = "pc-pulse"
-version = "3.2.0"
+version = "3.2.1"
 edition = "2021"
 description = "Analisador e otimizador leve para PC Gaming (Windows 10/11)"
 
@@ -20,7 +20,6 @@ serde_json = "1"
 base64 = "0.22"
 
 [profile.release]
-opt-level = "z"
-lto = true
+opt-level = 2
+lto = "thin"
 codegen-units = 1
-strip = true
