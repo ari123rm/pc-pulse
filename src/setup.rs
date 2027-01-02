@@ -16,6 +16,7 @@ use tao::{
 };
 use wry::WebViewBuilder;
 
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const APP_BYTES: &[u8] = include_bytes!("../target/release/PCPulse.exe");
 const ICON_RGBA: &[u8] = include_bytes!("assets/icon_64.rgba");
@@ -107,7 +108,7 @@ foreach ($target in $targets) {{
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PCPulse'
 New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg DisplayName 'PC Pulse'
-Set-ItemProperty $reg DisplayVersion '2.5.1'
+Set-ItemProperty $reg DisplayVersion '{APP_VERSION}'
 Set-ItemProperty $reg Publisher 'PC Pulse Community'
 Set-ItemProperty $reg InstallLocation '{dir_esc}'
 Set-ItemProperty $reg DisplayIcon '{exe_esc},0'
@@ -150,7 +151,7 @@ fn installer_html(already: bool, size_mb: String) -> String {
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
-<title>PC Pulse v2.5.1 — Instalador</title>
+<title>PC Pulse v{APP_VERSION} — Instalador</title>
 <style>
 :root {{
   color-scheme: light dark;
@@ -214,7 +215,7 @@ button.danger {{ background: var(--err-soft); border-color: var(--err); color: v
   <div class="top">
     <div class="logo"><svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg></div>
     <div>
-      <h1>PC Pulse v2.5.1</h1>
+      <h1>PC Pulse v{APP_VERSION}</h1>
       <div class="sub">Instalador leve · {size_mb} MB · Sem precisar de Admin</div>
     </div>
   </div>
@@ -325,7 +326,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.5.1 — Instalador")
+        .with_title(format!("PC Pulse v{APP_VERSION} — Instalador"))
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(520.0, 420.0))
         .with_resizable(false)

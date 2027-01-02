@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<script>
+try {
+  window.__PCPULSE_PREFS = __INITIAL_PREFS_JSON__;
+} catch {
+  window.__PCPULSE_PREFS = {};
+}
+try {
+  const savedScheme = (window.__PCPULSE_PREFS && window.__PCPULSE_PREFS.colorScheme) || localStorage.getItem("color-scheme") || "dark";
+  document.querySelector('meta[name="color-scheme"]').content = (savedScheme === "light" || savedScheme === "dark") ? savedScheme : "dark";
+} catch {}
+</script>
+<title>PC Pulse v__APP_VERSION__ — Analisador Gaming</title>
+<style>
+/*__APP_CSS__*/
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">PC Pulse <span class="ver">v__APP_VERSION__</span></div>
+        <div class="brand-sub">Diagnóstico de hardware, sistema, rede e jogos</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-scan" class="primary">Analisar PC</button>
+      <button type="button" id="btn-copy" disabled>Copiar relatório</button>
+      <button type="button" id="btn-export" disabled>Exportar .txt</button>
+      <button type="button" id="btn-open-opt">Otimizações</button>
+      <button type="button" id="btn-open-logs">Logs / Bug</button>
+      <button type="button" id="btn-theme" class="theme-toggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span class="sr-only">Alternar tema</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+    <div class="update-info">
+      <div class="update-title">
+        <span class="badge accent">Nova versão</span>
+        <span id="update-heading">PC Pulse disponível</span>
+      </div>
+      <div id="update-notes" class="update-notes hidden"></div>
+    </div>
+    <div class="update-actions">
+      <button type="button" class="mini primary" id="btn-update-now">Atualizar agora</button>
+      <button type="button" class="mini" id="btn-update-github">Ver no GitHub</button>
+      <button type="button" class="mini" id="btn-update-dismiss" aria-label="Fechar aviso de atualização">&times;</button>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Seções do PC Pulse">
+    <button type="button" class="tab-btn active" role="tab" id="tab-btn-overview" aria-selected="true" data-tab="overview">
+      Visão Geral
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-diag" aria-selected="false" data-tab="diag">
+      Diagnóstico <span class="tab-count num" id="tab-cnt-diag">0</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-pc" aria-selected="false" data-tab="pc">
+      Meu PC
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-games" aria-selected="false" data-tab="games">
+      Jogos <span class="tab-count num" id="tab-cnt-games">0</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-catalog" aria-selected="false" data-tab="catalog">
+      Jogos Suportados <span class="tab-count num" id="tab-cnt-catalog">22</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-btn-apps" aria-selected="false" data-tab="apps">
+      Apps &amp; Limpeza <span class="tab-count num" id="tab-cnt-apps">0</span>
+    </button>
+  </nav>
+
+  <main>
+    <section id="loading-view" class="loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <div style="font-size:15px;font-weight:700;">Analisando seu PC...</div>
+    </section>
+
+    <section id="panel-overview" class="hidden" role="tabpanel" aria-labelledby="tab-btn-overview"></section>
+    <section id="panel-diag" class="hidden" role="tabpanel" aria-labelledby="tab-btn-diag"></section>
+    <section id="panel-pc" class="hidden" role="tabpanel" aria-labelledby="tab-btn-pc"></section>
+    <section id="panel-games" class="hidden" role="tabpanel" aria-labelledby="tab-btn-games"></section>
+    <section id="panel-catalog" class="hidden" role="tabpanel" aria-labelledby="tab-btn-catalog"></section>
+    <section id="panel-apps" class="hidden" role="tabpanel" aria-labelledby="tab-btn-apps"></section>
+  </main>
+
+  <footer>
+    <span>PC Pulse v__APP_VERSION__ · Zero telemetria · 100% local</span>
+    <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button type="button" class="link-btn" id="btn-check-update">Verificar atualizações</button>
+      <span>Arquitetura modular v3 · Compartilhe <strong>PCPulse_Setup.exe</strong></span>
+    </span>
+  </footer>
+</div>
+
+<dialog id="opt-dialog" closedby="any" aria-labelledby="opt-dialog-title">
+  <div class="dlg-head">
+    <h1 id="opt-dialog-title">Otimizações do Sistema</h1>
+    <form method="dialog">
+      <button type="submit" class="mini" value="close" autofocus>Fechar</button>
+    </form>
+  </div>
+  <div class="dlg-body">
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Escolher apps para fechar/rebaixar (sem Admin)</div>
+        <div class="opt-desc">Abre a aba Apps &amp; Limpeza para você decidir exatamente quais programas fechar ou rebaixar prioridade.</div>
+      </div>
+      <button type="button" class="mini primary" data-fix="goto_apps">Abrir aba</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Limpar arquivos temporários (%TEMP%, sem Admin)</div>
+        <div class="opt-desc">Remove arquivos soltos e seguros da pasta temporária do Windows para liberar espaço em disco.</div>
+      </div>
+      <button type="button" class="mini" data-fix="clean_temp">Limpar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Otimizar Windows 11 (Admin, sem reiniciar)</div>
+        <div class="opt-desc">Aplica MMCSS Gaming (High), PowerThrottlingOff, GameDVR OFF, desativa IntelHaxm e coloca XboxService em Manual.</div>
+      </div>
+      <button type="button" class="mini" data-fix="win11">Aplicar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Otimizar Rede (Admin, sem reiniciar)</div>
+        <div class="opt-desc">Expande portas UDP (16k → 55k), define DNS Cloudflare (1.1.1.1 / 1.0.0.1 + IPv6), desativa TCP RSC e limpa cache DNS.</div>
+      </div>
+      <button type="button" class="mini" data-fix="network">Aplicar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Hyper-V / VBS OFF — Modo Jogo (pede reinício)</div>
+        <div class="opt-desc">Desativa hypervisor e VBS para liberar FPS e reduzir latência. Docker/WSL ficam pausados até religar.</div>
+      </div>
+      <button type="button" class="mini danger-soft" data-fix="hyperv_off">Desativar</button>
+    </div>
+    <div class="opt-item">
+      <div>
+        <div class="opt-title">Hyper-V / VBS ON — Modo Docker / WSL (pede reinício)</div>
+        <div class="opt-desc">Reativa o hypervisor e o VBS quando precisar voltar a usar Docker ou WSL.</div>
+      </div>
+      <button type="button" class="mini" data-fix="hyperv_on">Reativar</button>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <form method="dialog">
+      <button type="submit" value="done">Concluir</button>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="logs-dialog" closedby="any" aria-labelledby="logs-dialog-title">
+  <div class="dlg-head">
+    <h1 id="logs-dialog-title">Logs &amp; Relatório de Bug</h1>
+    <form method="dialog">
+      <button type="submit" class="mini" value="close" autofocus>Fechar</button>
+    </form>
+  </div>
+  <div class="dlg-body">
+    <p class="logs-note">Teve algum bug, número estranho ou trava? Salve o arquivo abaixo ou copie o resumo e envie para o criador. Caminhos com seu nome de usuário são anonimizados automaticamente (<code>&lt;USER&gt;</code>).</p>
+    <textarea id="bug-note" class="bug-textarea" rows="2" placeholder="Descreva rapidamente o que aconteceu (opcional)..."></textarea>
+    <div id="logs-path" class="logs-path">Carregando caminho dos logs...</div>
+    <pre id="logs-preview" class="logs-pre">Carregando logs...</pre>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="mini" id="btn-logs-refresh">Atualizar</button>
+    <button type="button" class="mini" id="btn-logs-folder">Abrir pasta de logs</button>
+    <button type="button" class="mini" id="btn-logs-discord">Copiar pro Discord</button>
+    <button type="button" class="mini primary" id="btn-logs-export">Salvar arquivo (.txt)</button>
+  </div>
+</dialog>
+
+<div class="mascot-scan-backdrop" id="mascot-scan-backdrop" aria-hidden="true"></div>
+<div class="mascot-widget" id="mascot" data-pose="normal" aria-live="polite">
+  <div class="mascot-bubble" id="mascot-bubble">
+    <div class="mascot-scan-meta">
+      <span class="mascot-scan-pill"><span class="mascot-scan-dot"></span> Analisando seu PC</span>
+    </div>
+    <span class="mascot-tag" id="mascot-tag">Dica personalizada</span>
+    <span id="mascot-text">Deixa comigo! Vou checar cada config do seu PC e jogos pra te dar dicas reais.</span>
+    <div class="mascot-scan-progress">
+      <div class="mascot-scan-track"><div class="mascot-scan-bar"></div></div>
+      <div class="mascot-scan-sub" id="mascot-scan-sub">Verificando BIOS, RAM, GPU, SSDs, Rede e jogos...</div>
+    </div>
+    <button type="button" class="mascot-close" id="btn-mascot-hide" title="Minimizar mascote" aria-label="Minimizar mascote">&times;</button>
+  </div>
+  <button type="button" class="mascot-btn" id="mascot-btn" title="Clique para ver a próxima dica personalizada">
+    <div class="mascot-stage" id="mascot-stage">
+      <div class="mascot-aura" aria-hidden="true"></div>
+      <span class="mascot-fx" id="mascot-fx" aria-hidden="true"></span>
+      <div class="mascot-body" id="mascot-body">
+        <div class="mascot-breath" id="mascot-breath">
+          <img class="mascot-img img-normal" id="mascot-img-normal" src="__MASCOT_NORMAL_URI__" alt="Mascote PC Pulse" draggable="false">
+          <img class="mascot-img img-pout" id="mascot-img-pout" src="__MASCOT_POUT_URI__" alt="Mascote PC Pulse emburrada" draggable="false">
+          <img class="mascot-img img-point" id="mascot-img-point" src="__MASCOT_POINT_URI__" alt="Mascote PC Pulse apontando" draggable="false">
+        </div>
+      </div>
+    </div>
+  </button>
+</div>
+<button type="button" class="mini mascot-restore hidden" id="btn-mascot-show">Mostrar mascote</button>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+/*__APP_JS__*/
+</script>
+</body>
+</html>

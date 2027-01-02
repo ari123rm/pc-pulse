@@ -1,0 +1,97 @@
+/* Mascot — Background-Free Interactive Tsundere Sprite */
+.mascot-scan-backdrop {
+  position: fixed; inset: 0; z-index: 65;
+  background: radial-gradient(ellipse 70% 65% at 50% 68%, light-dark(rgba(255, 240, 248, 0.86), rgba(24, 14, 42, 0.82)), light-dark(rgba(248, 245, 251, 0.94), rgba(9, 8, 18, 0.92)));
+  backdrop-filter: blur(8px); opacity: 0; pointer-events: none; transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.is-analyzing .mascot-scan-backdrop { opacity: 1; pointer-events: auto; }
+
+.mascot-widget {
+  position: fixed; right: 10px; bottom: 0; z-index: 70;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none;
+  transition: right 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mascot-widget.analyzing-hero { right: 50%; transform: translateX(50%); align-items: center; gap: 10px; z-index: 80; }
+
+.mascot-bubble {
+  pointer-events: auto; position: relative;
+  background: light-dark(rgba(255, 255, 255, 0.95), rgba(22, 18, 38, 0.93));
+  backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  color: var(--text); padding: 9px 26px 9px 12px; border-radius: 13px;
+  font-size: 11.6px; font-weight: 600; line-height: 1.4; max-width: 272px;
+  box-shadow: 0 10px 28px rgba(10, 4, 24, 0.32); margin-right: 10px;
+}
+.mascot-bubble::after {
+  content: ""; position: absolute; right: 54px; bottom: -6px; width: 10px; height: 10px;
+  background: light-dark(rgba(255, 255, 255, 0.95), rgba(22, 18, 38, 0.93));
+  border-right: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  transform: rotate(45deg);
+}
+.mascot-widget.analyzing-hero .mascot-bubble { max-width: min(460px, 88vw); padding: 14px 20px 15px; margin-right: 0; text-align: center; font-size: 14px; border-color: var(--accent); box-shadow: 0 18px 46px rgba(10, 4, 24, 0.5), 0 0 28px var(--accent-glow); }
+.mascot-widget.analyzing-hero .mascot-bubble::after { right: calc(50% - 5px); }
+.mascot-widget.analyzing-hero .mascot-close, .mascot-widget.analyzing-hero .mascot-tag { display: none; }
+
+.mascot-tag { display: inline-flex; align-items: center; font-size: 9.2px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 999px; margin-bottom: 4px; }
+.mascot-text-anim { display: block; animation: mascotTextIn 0.24s ease-out; }
+@keyframes mascotTextIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+.mascot-scan-meta { display: none; flex-direction: column; align-items: center; gap: 7px; margin-bottom: 8px; }
+.mascot-widget.analyzing-hero .mascot-scan-meta { display: flex; }
+.mascot-scan-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); background: var(--accent-soft); padding: 3px 10px; border-radius: 999px; }
+.mascot-scan-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: mascotDotPulse 1s ease-in-out infinite; }
+@keyframes mascotDotPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.72); } }
+.mascot-scan-progress { display: none; width: 100%; margin-top: 10px; }
+.mascot-widget.analyzing-hero .mascot-scan-progress { display: block; }
+.mascot-scan-track { width: 100%; height: 5px; border-radius: 999px; background: var(--neutral-soft); overflow: hidden; position: relative; }
+.mascot-scan-bar { position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent)); animation: mascotScanSweep 1.35s ease-in-out infinite; }
+@keyframes mascotScanSweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+.mascot-scan-sub { font-size: 11.5px; font-weight: 500; color: var(--muted); margin-top: 6px; }
+
+.mascot-close { position: absolute; top: 5px; right: 6px; width: 18px; height: 18px; padding: 0; border: none; background: transparent; color: var(--muted); border-radius: 50%; font-size: 14px; }
+.mascot-btn { pointer-events: auto; position: relative; background: transparent; border: none; padding: 0; margin: 0; cursor: pointer; display: block; outline: none; }
+.mascot-btn:hover, .mascot-btn:active { background: transparent; border: none; transform: none; }
+
+.mascot-stage { position: relative; width: 152px; height: 194px; transform-origin: 50% 100%; transition: width 0.48s cubic-bezier(0.22,1,0.36,1), height 0.48s cubic-bezier(0.22,1,0.36,1), transform 0.2s ease; }
+.mascot-btn:hover .mascot-stage { transform: translateY(-4px) scale(1.02); }
+.mascot-widget.analyzing-hero .mascot-stage { width: clamp(255px, 31vw, 360px); height: clamp(325px, 48vh, 460px); }
+.mascot-widget.analyzing-hero .mascot-btn:hover .mascot-stage { transform: none; }
+
+.mascot-aura { position: absolute; left: 50%; bottom: 8%; width: 92%; height: 78%; transform: translateX(-50%) scale(0.8); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, transparent) 0%, color-mix(in srgb, var(--accent-2) 22%, transparent) 45%, transparent 74%); filter: blur(22px); opacity: 0; pointer-events: none; transition: opacity 0.42s ease; }
+.mascot-widget.analyzing-hero .mascot-aura { opacity: 1; animation: mascotAuraPulse 2.4s ease-in-out infinite; }
+@keyframes mascotAuraPulse { 0%, 100% { opacity: 0.78; transform: translateX(-50%) scale(1.02); } 50% { opacity: 1; transform: translateX(-50%) scale(1.14); } }
+
+.mascot-body { position: relative; width: 100%; height: 100%; transform-origin: 50% 50%; transition: transform 0.12s ease-out; }
+.mascot-breath { position: relative; width: 100%; height: 100%; transform-origin: 50% 100%; animation: mascotIdleFloat 3.6s ease-in-out infinite; }
+@keyframes mascotIdleFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+.mascot-widget.analyzing-hero .mascot-breath { animation: mascotAnalyzeBreathe 1.4s ease-in-out infinite; }
+@keyframes mascotAnalyzeBreathe { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+.mascot-breath.pop { animation: mascotPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes mascotPop { 0% { transform: scale(1); } 45% { transform: scale(1.05) translateY(-6px); } 100% { transform: scale(1); } }
+.mascot-breath.anim-bounce { animation: mascotBounce 0.56s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes mascotBounce { 0% { transform: translateY(0); } 28% { transform: translateY(-13px) scale(1.04); } 55% { transform: translateY(0) scale(0.98); } 78% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+.mascot-breath.anim-shake { animation: mascotShake 0.44s ease-in-out; }
+@keyframes mascotShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px) rotate(-1.8deg); } 40% { transform: translateX(6px) rotate(1.8deg); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+.mascot-breath.anim-nod { animation: mascotNod 0.46s ease-in-out; }
+@keyframes mascotNod { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(5px) scaleY(0.975); } 65% { transform: translateY(-3px); } }
+.mascot-breath.anim-tilt { animation: mascotTilt 0.5s ease-in-out; }
+@keyframes mascotTilt { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-3.5deg); } 70% { transform: rotate(2.5deg); } }
+
+.mascot-fx { position: absolute; top: 10px; right: 16px; font-size: 20px; font-weight: 900; color: var(--accent); opacity: 0; pointer-events: none; z-index: 5; }
+.mascot-fx.show { animation: mascotFxPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.mascot-fx.good { color: var(--ok); }
+.mascot-fx.warn { color: var(--warn); }
+@keyframes mascotFxPop { 0% { opacity: 0; transform: translateY(6px) scale(0.5); } 22% { opacity: 1; transform: translateY(-4px) scale(1.22); } 70% { opacity: 1; transform: translateY(-16px); } 100% { opacity: 0; transform: translateY(-28px) scale(0.85); } }
+
+.mascot-img { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; opacity: 0; filter: drop-shadow(0 8px 18px rgba(8,4,22,0.42)) drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 22%, transparent)); transition: opacity 0.22s ease, transform 0.12s ease-out; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.mascot-widget[data-pose="normal"] .mascot-img.img-normal, .mascot-widget:not([data-pose]) .mascot-img.img-normal { opacity: 1; }
+.mascot-widget[data-pose="pout"] .mascot-img.img-pout { opacity: 1; }
+.mascot-widget[data-pose="point"] .mascot-img.img-point { opacity: 1; }
+
+.mascot-restore { position: fixed; right: 16px; bottom: 16px; z-index: 45; border-radius: 999px; padding: 7px 14px; border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); box-shadow: var(--shadow-md); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-breath, .mascot-breath.pop, .mascot-breath.anim-bounce, .mascot-breath.anim-shake, .mascot-breath.anim-nod, .mascot-breath.anim-tilt, .mascot-fx.show, .mascot-text-anim, .mascot-widget.analyzing-hero .mascot-aura, .mascot-scan-dot, .mascot-scan-bar { animation: none; }
+  .mascot-widget, .mascot-stage, .mascot-img { transition: none; }
+}
