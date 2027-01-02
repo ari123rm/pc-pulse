@@ -107,7 +107,7 @@ foreach ($target in $targets) {{
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PCPulse'
 New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg DisplayName 'PC Pulse'
-Set-ItemProperty $reg DisplayVersion '2.4.4'
+Set-ItemProperty $reg DisplayVersion '2.5.0'
 Set-ItemProperty $reg Publisher 'PC Pulse Community'
 Set-ItemProperty $reg InstallLocation '{dir_esc}'
 Set-ItemProperty $reg DisplayIcon '{exe_esc},0'
@@ -150,7 +150,7 @@ fn installer_html(already: bool, size_mb: String) -> String {
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
-<title>PC Pulse v2.4.4 — Instalador</title>
+<title>PC Pulse v2.5.0 — Instalador</title>
 <style>
 :root {{
   color-scheme: light dark;
@@ -214,7 +214,7 @@ button.danger {{ background: var(--err-soft); border-color: var(--err); color: v
   <div class="top">
     <div class="logo"><svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg></div>
     <div>
-      <h1>PC Pulse v2.4.4</h1>
+      <h1>PC Pulse v2.5.0</h1>
       <div class="sub">Instalador leve · {size_mb} MB · Sem precisar de Admin</div>
     </div>
   </div>
@@ -325,7 +325,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.4.4 — Instalador")
+        .with_title("PC Pulse v2.5.0 — Instalador")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(520.0, 420.0))
         .with_resizable(false)

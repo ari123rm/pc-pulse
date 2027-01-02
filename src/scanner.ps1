@@ -33,6 +33,30 @@ function New-Check {
     return $obj
 }
 
+function New-GameCheck {
+    param(
+        [string]$id,
+        [string]$title,
+        [string]$value,
+        [string]$status,
+        [string]$impact,
+        [string]$detail,
+        [string]$fix = '',
+        [string]$fixAction = ''
+    )
+    return [ordered]@{
+        id        = $id
+        title     = $title
+        value     = $value
+        status    = $status
+        impact    = $impact
+        detail    = $detail
+        fix       = $fix
+        fixAction = $(if ($fixAction -ne '') { $fixAction } else { $null })
+        scope     = 'game'
+    }
+}
+
 # Preload core CIM objects once for speed
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -888,8 +912,15 @@ if ($runningHeavy.Count -gt 0) {
 }
 
 # ==========================================================
-# GAMES MODULE (VALORANT SESSIONS + DETECTED GAMES)
+# GAMES MODULE (SEPARATED FROM GLOBAL PC SCORE)
 # ==========================================================
+$valGameChecks = New-Object System.Collections.Generic.List[object]
+$cs2GameChecks = New-Object System.Collections.Generic.List[object]
+$lolGameChecks = New-Object System.Collections.Generic.List[object]
+$mcGameChecks  = New-Object System.Collections.Generic.List[object]
+
+$invCulture = [System.Globalization.CultureInfo]::InvariantCulture
+
 $valCfgDir = "$env:LOCALAPPDATA\VALORANT\Saved\Config"
 $valInstalled = Test-Path $valCfgDir
 $valConfig = $null
@@ -905,19 +936,28 @@ if ($valInstalled) {
             $isCapped = $true
             $capVal = if ($iniTxt -match 'MaxFramerateAlways=([\d\.]+)') { $matches[1] } else { '?' }
             $fpsLimitStr = "Travado em $capVal"
-            [void]$appChecks.Add((New-Check 'val_cap' 'VALORANT Limite de FPS' $fpsLimitStr 'warn' 'Alto' 'O jogo não passa do limite configurado.' 'VALORANT -> Vídeo -> Limitar FPS Sempre = Desligado.'))
+            [void]$valGameChecks.Add((New-GameCheck 'val_cap' 'Limite de FPS' $fpsLimitStr 'warn' 'Alto' 'O jogo não passa do limite configurado, aumentando a latência.' 'VALORANT -> Vídeo -> Limitar FPS Sempre = Desligado.'))
         } else {
-            [void]$appChecks.Add((New-Check 'val_cap' 'VALORANT Limite de FPS' 'Ilimitado' 'ok' 'Alto' 'FPS liberado para máxima fluidez e menor latência.' ''))
+            [void]$valGameChecks.Add((New-GameCheck 'val_cap' 'Limite de FPS' 'Ilimitado' 'ok' 'Alto' 'FPS liberado para máxima fluidez e menor latência.' ''))
         }
         $rawInputOn = ($iniTxt -match 'RawInputBuffer=True')
         if ($rawInputOn) {
-            [void]$appChecks.Add((New-Check 'val_raw' 'VALORANT Raw Input Buffer' 'Ligado' 'ok' 'Medio' 'Reduz uso de CPU ao mover mouses de alto polling rate (1000Hz+).' ''))
+            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Ligado' 'ok' 'Medio' 'Reduz uso de CPU ao mover mouses de alto polling rate (1000Hz+).' ''))
         } else {
-            [void]$appChecks.Add((New-Check 'val_raw' 'VALORANT Raw Input Buffer' 'Desligado' 'warn' 'Medio' 'Pode gerar overhead de CPU em movimentos rápidos.' 'VALORANT -> Geral -> Mouse -> ligar Buffer de Entrada Bruta.'))
+            [void]$valGameChecks.Add((New-GameCheck 'val_raw' 'Raw Input Buffer' 'Desligado' 'warn' 'Medio' 'Pode gerar overhead de CPU em movimentos rápidos.' 'VALORANT -> Geral -> Mouse -> ligar Buffer de Entrada Bruta.'))
         }
         $reflexStr = 'Padrão'
         if ($iniTxt -match 'NvidiaReflex=(\w+)') { $reflexStr = $matches[1] }
         elseif ($iniTxt -match 'LatencyFlashIndicator=True') { $reflexStr = 'Reflex ativo' }
+        if ($hasNvidia) {
+            if ($reflexStr -match '^(On|OnPlusBoost|Reflex ativo)$') {
+                [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' $reflexStr 'ok' 'Medio' 'Fila de renderização reduzida para menor input lag.' ''))
+            } elseif ($reflexStr -eq 'Off') {
+                [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' 'Desligado' 'warn' 'Medio' 'Reflex reduz latência entre clique e quadro exibido em GPUs NVIDIA.' 'VALORANT -> Vídeo -> Geral -> NVIDIA Reflex Baixa Latência = Ligado (ou + Boost).'))
+            } else {
+                [void]$valGameChecks.Add((New-GameCheck 'val_reflex' 'NVIDIA Reflex' $reflexStr 'info' 'Baixo' 'Valor não especificado explicitamente no arquivo INI.' 'Confira em VALORANT -> Vídeo -> Geral -> NVIDIA Reflex Baixa Latência.'))
+            }
+        }
         $valConfig = [ordered]@{
             fpsLimit       = $fpsLimitStr
             isCapped       = $isCapped
@@ -984,11 +1024,6 @@ if ($valInstalled) {
                 })
             }
         }
-        if ($valSessions.Count -gt 0) {
-            $latest = $valSessions[0]
-            $fst = if ($latest.avgFps -ge 300) { 'ok' } elseif ($latest.avgFps -ge 200) { 'warn' } else { 'action' }
-            [void]$appChecks.Add((New-Check 'val_fps' "VALORANT Última Sessão ($($latest.shortDate))" "$($latest.avgFps) FPS médio" $fst 'Alto' "$($latest.rounds) rounds · Min $($latest.minFps) / Max $($latest.maxFps) FPS · $($latest.pct300)% dos frames >= 300 FPS." ''))
-        }
     }
 }
 
@@ -1032,10 +1067,12 @@ foreach ($sd in $steamDirs) {
 
 # ---- Counter-Strike 2 (CS2) ----
 $cs2Installed = $false
+$cs2GameDirs = New-Object System.Collections.Generic.List[string]
 foreach ($sd in $steamDirs) {
-    if (Test-Path (Join-Path $sd 'common\Counter-Strike Global Offensive')) {
+    $cand = Join-Path $sd 'common\Counter-Strike Global Offensive'
+    if (Test-Path $cand) {
         $cs2Installed = $true
-        break
+        [void]$cs2GameDirs.Add($cand)
     }
 }
 $cs2CfgFiles = @()
@@ -1044,12 +1081,14 @@ if (Test-Path 'C:\Program Files (x86)\Steam\userdata') {
     if ($cs2CfgFiles.Count -gt 0) { $cs2Installed = $true }
 }
 $cs2Issues = New-Object System.Collections.Generic.List[string]
+$cs2Sessions = New-Object System.Collections.Generic.List[object]
 $cs2Res = 'Padrão'
 $cs2Mode = 'Desconhecido'
 $cs2Vsync = $false
 $cs2Msaa = 'Padrão'
 $cs2Reflex = 'Padrão'
 $cs2FpsMax = 'Padrão'
+$cs2FpsMaxNum = 0
 if ($cs2CfgFiles.Count -gt 0) {
     $cs2VidPath = $cs2CfgFiles[0].FullName
     $cs2VidTxt = Get-Content -LiteralPath $cs2VidPath -Raw -ErrorAction SilentlyContinue
@@ -1061,16 +1100,21 @@ if ($cs2CfgFiles.Count -gt 0) {
     if ($cs2VidTxt -match '"setting\.mat_vsync"\s+"1"') {
         $cs2Vsync = $true
         [void]$cs2Issues.Add('VSync ligado — gera input lag alto no CS2. Desative em Vídeo -> Esperar Sincronização Vertical.')
-        [void]$appChecks.Add((New-Check 'cs2_vsync' 'CS2 VSync' 'Ligado' 'warn' 'Medio' 'Sincronização vertical ativa adiciona atraso de resposta no CS2.' 'CS2 -> Configurações de Vídeo -> Esperar Sincronização Vertical = Desativado.'))
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_vsync' 'VSync' 'Ligado' 'action' 'Alto' 'Sincronização vertical ativa adiciona atraso de resposta no CS2.' 'CS2 -> Configurações de Vídeo -> Esperar Sincronização Vertical = Desativado.'))
+    } else {
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_vsync' 'VSync' 'Desligado' 'ok' 'Alto' 'Sem atraso de sincronização vertical.' ''))
     }
     if ($cs2VidTxt -match '"setting\.fullscreen"\s+"1"') {
         $cs2Mode = 'Tela Cheia Exclusiva'
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_mode' 'Modo de Tela' $cs2Mode 'ok' 'Medio' 'Menor latência e melhor entrega de frames.' ''))
     } elseif ($cs2VidTxt -match '"setting\.coop_fullscreen"\s+"1"') {
         $cs2Mode = 'Tela Cheia em Janela'
         [void]$cs2Issues.Add('Rodando em Tela Cheia em Janela — Tela Cheia Exclusiva costuma dar menor latência.')
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_mode' 'Modo de Tela' $cs2Mode 'warn' 'Medio' 'Tela Cheia Exclusiva costuma dar menor input lag no CS2.' 'CS2 -> Vídeo -> Modo de Exibição = Tela Cheia.'))
     } else {
         $cs2Mode = 'Janela'
         [void]$cs2Issues.Add('Rodando em modo Janela — prefira Tela Cheia Exclusiva para melhor performance.')
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_mode' 'Modo de Tela' $cs2Mode 'warn' 'Medio' 'Modo Janela adiciona overhead do compositor do Windows.' 'CS2 -> Vídeo -> Modo de Exibição = Tela Cheia.'))
     }
     if ($cs2VidTxt -match '"setting\.msaa_samples"\s+"(\d+)"') {
         $mv = [int]$matches[1]
@@ -1079,8 +1123,13 @@ if ($cs2CfgFiles.Count -gt 0) {
     if ($cs2VidTxt -match '"setting\.r_low_latency"\s+"(\d+)"') {
         $lv = $matches[1]
         $cs2Reflex = switch ($lv) { '1' { 'Ligado' } '2' { 'Ligado + Boost' } '0' { 'Desligado' } default { 'Padrão' } }
-        if ($lv -eq '0' -and $hasNvidia) {
-            [void]$cs2Issues.Add('NVIDIA Reflex desligado — ative em Vídeo Avançado para reduzir latência.')
+        if ($hasNvidia) {
+            if ($lv -eq '0') {
+                [void]$cs2Issues.Add('NVIDIA Reflex desligado — ative em Vídeo Avançado para reduzir latência.')
+                [void]$cs2GameChecks.Add((New-GameCheck 'cs2_reflex' 'NVIDIA Reflex' 'Desligado' 'warn' 'Medio' 'Reflex reduz a latência de sistema no CS2 em GPUs NVIDIA.' 'CS2 -> Vídeo Avançado -> NVIDIA Reflex Baixa Latência = Ligado (ou + Boost).'))
+            } else {
+                [void]$cs2GameChecks.Add((New-GameCheck 'cs2_reflex' 'NVIDIA Reflex' $cs2Reflex 'ok' 'Medio' 'Baixa latência ativa no CS2.' ''))
+            }
         }
     }
     $cs2Dir = Split-Path -Parent $cs2VidPath
@@ -1089,20 +1138,94 @@ if ($cs2CfgFiles.Count -gt 0) {
         $ct = Get-Content -LiteralPath $cf.FullName -Raw -ErrorAction SilentlyContinue
         if ($ct -match '"fps_max"\s+"([\d\.]+)"') {
             $fm = $matches[1]
-            $cs2FpsMax = if ($fm -eq '0' -or [double]$fm -ge 999) { 'Ilimitado' } else { "$fm FPS" }
+            $parsedFm = 0.0
+            if ([double]::TryParse($fm, [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$parsedFm)) {
+                $cs2FpsMaxNum = [int][math]::Round($parsedFm, 0)
+            }
+            $cs2FpsMax = if ($fm -eq '0' -or $cs2FpsMaxNum -ge 999) { 'Ilimitado' } else { "$cs2FpsMaxNum FPS" }
             break
         }
     }
+    if ($cs2FpsMax -eq 'Ilimitado' -or $cs2FpsMaxNum -ge 300) {
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_fpsmax' 'Limite fps_max' $cs2FpsMax 'ok' 'Medio' 'Sem limite baixo travando a fluidez no CS2.' ''))
+    } elseif ($cs2FpsMaxNum -gt 0) {
+        [void]$cs2GameChecks.Add((New-GameCheck 'cs2_fpsmax' 'Limite fps_max' $cs2FpsMax 'warn' 'Medio' 'fps_max abaixo de 300 pode limitar a resposta e estabilidade em monitores rápidos.' 'No console do CS2, use fps_max 0 (ilimitado) ou fps_max 400.'))
+    }
 }
+
+# CS2 FPS telemetry parser (only exists if user enabled cl_showfps 4 in console)
+try {
+    $cs2CsvFiles = New-Object System.Collections.Generic.List[object]
+    foreach ($gd in $cs2GameDirs) {
+        $csgoDir = Join-Path $gd 'game\csgo'
+        if (Test-Path $csgoDir) {
+            foreach ($f in (Get-ChildItem -LiteralPath $csgoDir -Filter 'prof_*.csv' -File -ErrorAction SilentlyContinue)) {
+                [void]$cs2CsvFiles.Add($f)
+            }
+        }
+    }
+    $cs2Recent = @($cs2CsvFiles | Sort-Object LastWriteTime -Descending | Select-Object -First 10)
+    foreach ($cf in $cs2Recent) {
+        try {
+            $lines = Get-Content -LiteralPath $cf.FullName -TotalCount 5000 -ErrorAction SilentlyContinue
+            if (-not $lines -or $lines.Count -lt 2) { continue }
+            $header = [string]$lines[0]
+            $delim = if ($header -match ';') { ';' } else { ',' }
+            $cols = $header.Split($delim) | ForEach-Object { $_.Trim().Trim('"').ToLowerInvariant() }
+            $fpsIdx = -1
+            $msIdx = -1
+            for ($ci = 0; $ci -lt $cols.Count; $ci++) {
+                if ($fpsIdx -lt 0 -and $cols[$ci] -match 'fps|framerate') { $fpsIdx = $ci }
+                if ($msIdx -lt 0 -and $cols[$ci] -match 'frametime|frame_time|frame_ms|\bms\b') { $msIdx = $ci }
+            }
+            if ($fpsIdx -lt 0 -and $msIdx -lt 0) { continue }
+            $samples = New-Object System.Collections.Generic.List[double]
+            for ($li = 1; $li -lt $lines.Count; $li++) {
+                $row = ([string]$lines[$li]).Trim()
+                if (-not $row) { continue }
+                $parts = $row.Split($delim)
+                $valNum = 0.0
+                if ($fpsIdx -ge 0 -and $fpsIdx -lt $parts.Count) {
+                    $rawS = $parts[$fpsIdx].Trim().Trim('"')
+                    if ([double]::TryParse($rawS, [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$valNum) -and $valNum -gt 1 -and $valNum -lt 3000) {
+                        [void]$samples.Add($valNum)
+                    }
+                } elseif ($msIdx -ge 0 -and $msIdx -lt $parts.Count) {
+                    $rawS = $parts[$msIdx].Trim().Trim('"')
+                    if ([double]::TryParse($rawS, [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$valNum) -and $valNum -gt 0.2 -and $valNum -lt 2000) {
+                        [void]$samples.Add(1000.0 / $valNum)
+                    }
+                }
+            }
+            if ($samples.Count -ge 5) {
+                $m = $samples | Measure-Object -Average -Minimum -Maximum
+                $mapName = $cf.BaseName -replace '^prof_', ''
+                [void]$cs2Sessions.Add([ordered]@{
+                    date      = $cf.LastWriteTime.ToString('dd/MM/yyyy HH:mm')
+                    shortDate = $cf.LastWriteTime.ToString('dd/MM HH:mm')
+                    fileName  = $cf.Name
+                    map       = $mapName
+                    samples   = $samples.Count
+                    avgFps    = [int][math]::Round($m.Average, 0)
+                    minFps    = [int][math]::Round($m.Minimum, 0)
+                    maxFps    = [int][math]::Round($m.Maximum, 0)
+                })
+            }
+        } catch {}
+    }
+} catch {}
+
 $cs2Info = [ordered]@{
-    installed = [bool]$cs2Installed
-    res       = $cs2Res
-    mode      = $cs2Mode
-    vsync     = [bool]$cs2Vsync
-    msaa      = $cs2Msaa
-    reflex    = $cs2Reflex
-    fpsMax    = $cs2FpsMax
-    issues    = $cs2Issues.ToArray()
+    installed  = [bool]$cs2Installed
+    res        = $cs2Res
+    mode       = $cs2Mode
+    vsync      = [bool]$cs2Vsync
+    msaa       = $cs2Msaa
+    reflex     = $cs2Reflex
+    fpsMax     = $cs2FpsMax
+    fpsSupport = 'manual_console'
+    sessions   = $cs2Sessions.ToArray()
+    issues     = $cs2Issues.ToArray()
 }
 
 # ---- League of Legends (LoL) ----
@@ -1113,6 +1236,7 @@ foreach ($fv in $fixedVols) {
 }
 $lolInstalled = ($null -ne $lolDir)
 $lolIssues = New-Object System.Collections.Generic.List[string]
+$lolSessions = New-Object System.Collections.Generic.List[object]
 $lolVsync = $false
 $lolMode = 'Desconhecido'
 $lolFrameCap = 'Padrão'
@@ -1126,33 +1250,127 @@ if ($lolInstalled) {
         if ($lt -match 'WaitForVerticalSync\s*=\s*1') {
             $lolVsync = $true
             [void]$lolIssues.Add('VSync ligado — pode gerar input lag no LoL. Desative em Vídeo -> Esperar Sincronização Vertical.')
-            [void]$appChecks.Add((New-Check 'lol_vsync' 'League of Legends VSync' 'Ligado' 'warn' 'Baixo' 'Sincronização vertical ativa adiciona latência no LoL.' 'LoL -> Vídeo -> desmarque Esperar Sincronização Vertical.'))
+            [void]$lolGameChecks.Add((New-GameCheck 'lol_vsync' 'VSync' 'Ligado' 'action' 'Alto' 'Sincronização vertical ativa adiciona latência no LoL.' 'LoL -> Vídeo -> desmarque Esperar Sincronização Vertical.'))
+        } else {
+            [void]$lolGameChecks.Add((New-GameCheck 'lol_vsync' 'VSync' 'Desligado' 'ok' 'Alto' 'Sem atraso de sincronização vertical.' ''))
         }
         if ($lt -match 'WindowMode\s*=\s*(\d+)') {
             $lolMode = switch ($matches[1]) { '0' { 'Tela Cheia' } '1' { 'Janela' } '2' { 'Sem Bordas' } default { 'Desconhecido' } }
+            if ($matches[1] -eq '1') {
+                [void]$lolGameChecks.Add((New-GameCheck 'lol_mode' 'Modo de Tela' $lolMode 'warn' 'Baixo' 'Modo Janela costuma ter pior frame pacing.' 'LoL -> Vídeo -> Modo de Janela = Tela Cheia ou Sem Bordas.'))
+            } elseif ($matches[1] -eq '0' -or $matches[1] -eq '2') {
+                [void]$lolGameChecks.Add((New-GameCheck 'lol_mode' 'Modo de Tela' $lolMode 'ok' 'Baixo' 'Modo adequado para boa resposta.' ''))
+            }
         }
         if ($lt -match 'FrameCapType\s*=\s*(\d+)') {
             $fc = $matches[1]
             $lolFrameCap = switch ($fc) { '0' { 'Ilimitado' } '2' { 'Ilimitado' } '3' { '60 FPS' } '4' { '80 FPS' } '5' { '120 FPS' } '6' { '144 FPS' } '7' { '200 FPS' } '8' { '240 FPS' } default { "Tipo $fc" } }
+            if ($fc -eq '0' -or $fc -eq '2' -or $fc -eq '6' -or $fc -eq '7' -or $fc -eq '8') {
+                [void]$lolGameChecks.Add((New-GameCheck 'lol_cap' 'Limite de FPS' $lolFrameCap 'ok' 'Medio' 'Limite alto ou ilimitado para boa fluidez.' ''))
+            } elseif ($fc -eq '3' -or $fc -eq '4') {
+                [void]$lolGameChecks.Add((New-GameCheck 'lol_cap' 'Limite de FPS' $lolFrameCap 'warn' 'Medio' 'Limite de FPS baixo pode aumentar a latência visual em monitores rápidos.' 'LoL -> Vídeo -> Limite de FPS = Sem limite ou 144+.'))
+            }
         }
         if ($lt -match 'PreferDX9LegacyMode\s*=\s*1') {
             $lolDx9 = $true
             [void]$lolIssues.Add('Modo DX9 Legado ativo — considere testar o modo DX11 padrão para melhor performance.')
+            [void]$lolGameChecks.Add((New-GameCheck 'lol_dx9' 'Modo Gráfico' 'DX9 Legado' 'warn' 'Medio' 'DirectX 9 legado costuma ter menor desempenho em GPUs modernas.' 'LoL -> Cliente -> Jogo -> desative Modo DirectX 9 legado.'))
+        } else {
+            [void]$lolGameChecks.Add((New-GameCheck 'lol_dx9' 'Modo Gráfico' 'DX11 (Padrão)' 'ok' 'Medio' 'Usando renderizador moderno.' ''))
         }
     }
+
+    # LoL FPS log parser (100% automatic from *_r3dlog.txt)
     $lolLogsDir = Join-Path $lolDir 'Logs\GameLogs'
     if (Test-Path $lolLogsDir) {
-        $lolMatches = @(Get-ChildItem $lolLogsDir -Recurse -Filter '*r3dlog.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10).Count
+        $lolLogFiles = @(Get-ChildItem $lolLogsDir -Recurse -Filter '*r3dlog.txt' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10)
+        $lolMatches = $lolLogFiles.Count
+        foreach ($lf in $lolLogFiles) {
+            try {
+                $tailLines = Get-Content -LiteralPath $lf.FullName -Tail 100 -ErrorAction SilentlyContinue
+                if (-not $tailLines) { continue }
+                $tailTxt = $tailLines -join "`n"
+                $avgFpsVal = 0.0
+                if (-not ($tailTxt -match 'Average FPS:\s*([\d\.]+)')) { continue }
+                if (-not [double]::TryParse($matches[1], [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$avgFpsVal)) { continue }
+                if ($avgFpsVal -le 0) { continue }
+
+                $avgFrameMs = 0.0
+                if ($tailTxt -match 'Average Frame Time:\s*([\d\.]+)') { [void][double]::TryParse($matches[1], [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$avgFrameMs) }
+                $maxFrameMs = 0.0
+                if ($tailTxt -match 'Max Frame Time:\s*([\d\.]+)') { [void][double]::TryParse($matches[1], [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$maxFrameMs) }
+                $avgGpuMs = 0.0
+                if ($tailTxt -match 'Ave GPU Frame Time:\s*([\d\.]+)') { [void][double]::TryParse($matches[1], [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$avgGpuMs) }
+
+                $minFpsVal = 0
+                $maxFpsVal = 0
+                if ($tailTxt -match 'Histogram Buckets:\s*\[([^\]]+)\]' -and $tailTxt -match 'Frame Time Histogram:\s*\[([^\]]+)\]') {
+                    $bMatch = [regex]::Match($tailTxt, 'Histogram Buckets:\s*\[([^\]]+)\]')
+                    $hMatch = [regex]::Match($tailTxt, 'Frame Time Histogram:\s*\[([^\]]+)\]')
+                    $bArr = $bMatch.Groups[1].Value.Split(',')
+                    $hArr = $hMatch.Groups[1].Value.Split(',')
+                    $nBins = [math]::Min($bArr.Count, $hArr.Count)
+                    $buckets = @()
+                    $counts = @()
+                    $totalFrames = 0L
+                    for ($bi = 0; $bi -lt $nBins; $bi++) {
+                        $bv = 0.0; $cv = 0L
+                        [void][double]::TryParse($bArr[$bi].Trim(), [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$bv)
+                        [void][int64]::TryParse($hArr[$bi].Trim(), [ref]$cv)
+                        $buckets += $bv
+                        $counts += $cv
+                        $totalFrames += $cv
+                    }
+                    if ($totalFrames -gt 0) {
+                        $cum = 0L
+                        $p05Target = $totalFrames * 0.05
+                        $p99Target = $totalFrames * 0.99
+                        for ($bi = 0; $bi -lt $nBins; $bi++) {
+                            $cum += $counts[$bi]
+                            if ($maxFpsVal -eq 0 -and $cum -ge $p05Target -and $buckets[$bi] -gt 0.2 -and $buckets[$bi] -lt 1000) {
+                                $maxFpsVal = [int][math]::Round(1000.0 / $buckets[$bi], 0)
+                            }
+                            if ($minFpsVal -eq 0 -and $cum -ge $p99Target -and $buckets[$bi] -gt 0.2 -and $buckets[$bi] -lt 5000) {
+                                $minFpsVal = [math]::Max(1, [int][math]::Round(1000.0 / $buckets[$bi], 0))
+                            }
+                        }
+                    }
+                }
+                if ($minFpsVal -eq 0) {
+                    $denom = [math]::Max($maxFrameMs, $avgFrameMs)
+                    if ($denom -gt 0) {
+                        $minFpsVal = [math]::Max(1, [int][math]::Round(1000.0 / $denom, 0))
+                    } else {
+                        $minFpsVal = [int][math]::Round($avgFpsVal, 0)
+                    }
+                }
+                $avgFpsInt = [int][math]::Round($avgFpsVal, 0)
+                if ($maxFpsVal -lt $avgFpsInt -and $maxFpsVal -ne 0) { $maxFpsVal = $avgFpsInt }
+                [void]$lolSessions.Add([ordered]@{
+                    date       = $lf.LastWriteTime.ToString('dd/MM/yyyy HH:mm')
+                    shortDate  = $lf.LastWriteTime.ToString('dd/MM HH:mm')
+                    fileName   = $lf.Name
+                    avgFps     = $avgFpsInt
+                    minFps     = $minFpsVal
+                    maxFps     = $maxFpsVal
+                    avgFrameMs = [math]::Round($avgFrameMs, 2)
+                    maxFrameMs = [math]::Round($maxFrameMs, 1)
+                    avgGpuMs   = [math]::Round($avgGpuMs, 2)
+                })
+            } catch {}
+        }
     }
 }
 $lolInfo = [ordered]@{
-    installed = [bool]$lolInstalled
-    mode      = $lolMode
-    vsync     = [bool]$lolVsync
-    frameCap  = $lolFrameCap
-    dx9Legacy = [bool]$lolDx9
-    matches   = [int]$lolMatches
-    issues    = $lolIssues.ToArray()
+    installed  = [bool]$lolInstalled
+    mode       = $lolMode
+    vsync      = [bool]$lolVsync
+    frameCap   = $lolFrameCap
+    dx9Legacy  = [bool]$lolDx9
+    matches    = [int]$lolMatches
+    fpsSupport = 'auto'
+    sessions   = $lolSessions.ToArray()
+    issues     = $lolIssues.ToArray()
 }
 
 # ---- Minecraft (Java & Bedrock) ----
@@ -1162,9 +1380,12 @@ $mcJava = Test-Path $mcJavaDir
 $mcBedrock = Test-Path $mcBedrockDir
 $mcInstalled = ($mcJava -or $mcBedrock)
 $mcIssues = New-Object System.Collections.Generic.List[string]
+$mcSessions = New-Object System.Collections.Generic.List[object]
 $mcVsync = $false
 $mcFullscreen = $false
+$mcTelemetryOptIn = $false
 $mcMaxFps = 'Padrão'
+$mcMaxFpsNum = 0
 $mcRenderDist = 0
 $mcFullscreenRes = 'Padrão'
 $mcMods = New-Object System.Collections.Generic.List[string]
@@ -1175,19 +1396,31 @@ if ($mcJava) {
     $mcOpt = Join-Path $mcJavaDir 'options.txt'
     if (Test-Path $mcOpt) {
         $mt = Get-Content -LiteralPath $mcOpt -Raw -ErrorAction SilentlyContinue
+        if ($mt -match 'telemetryOptInExtra:true') { $mcTelemetryOptIn = $true }
         if ($mt -match 'enableVsync:true') {
             $mcVsync = $true
             [void]$mcIssues.Add('VSync ligado — pode travar o FPS e aumentar latência no Minecraft.')
+            [void]$mcGameChecks.Add((New-GameCheck 'mc_vsync' 'VSync' 'Ligado' 'warn' 'Medio' 'Sincronização vertical pode limitar o FPS no Minecraft.' 'Minecraft -> Opções -> Gráficos -> Usar VSync = Não.'))
+        } else {
+            [void]$mcGameChecks.Add((New-GameCheck 'mc_vsync' 'VSync' 'Desligado' 'ok' 'Medio' 'FPS livre de travamento por VSync.' ''))
         }
         if ($mt -match 'fullscreen:true') { $mcFullscreen = $true }
         if ($mt -match 'maxFps:(\d+)') {
-            $mf = [int]$matches[1]
-            $mcMaxFps = if ($mf -ge 260) { 'Ilimitado' } else { "$mf FPS" }
+            $mcMaxFpsNum = [int]$matches[1]
+            $mcMaxFps = if ($mcMaxFpsNum -ge 260) { 'Ilimitado' } else { "$mcMaxFpsNum FPS" }
+            if ($mcMaxFpsNum -ge 144) {
+                [void]$mcGameChecks.Add((New-GameCheck 'mc_maxfps' 'Max FPS' $mcMaxFps 'ok' 'Medio' 'Limite adequado para boa fluidez.' ''))
+            } else {
+                [void]$mcGameChecks.Add((New-GameCheck 'mc_maxfps' 'Max FPS' $mcMaxFps 'warn' 'Medio' 'Limite abaixo de 144 FPS reduz a fluidez em monitores rápidos.' 'Minecraft -> Opções -> Gráficos -> Taxa de quadros máx. = 144+ ou Ilimitado.'))
+            }
         }
         if ($mt -match 'renderDistance:(\d+)') {
             $mcRenderDist = [int]$matches[1]
             if ($mcRenderDist -gt 16) {
                 [void]$mcIssues.Add("Render Distance alto ($mcRenderDist chunks) — reduzir para 12-16 chunks melhora muito o FPS e 1% lows.")
+                [void]$mcGameChecks.Add((New-GameCheck 'mc_render' 'Render Distance' "$mcRenderDist chunks" 'warn' 'Medio' 'Distância acima de 16 chunks pesa bastante na CPU e memória.' 'Reduza para 12-16 chunks em Opções -> Gráficos -> Alcance visual.'))
+            } elseif ($mcRenderDist -gt 0) {
+                [void]$mcGameChecks.Add((New-GameCheck 'mc_render' 'Render Distance' "$mcRenderDist chunks" 'ok' 'Medio' 'Distância equilibrada para FPS estável.' ''))
             }
         }
         if ($mt -match 'fullscreenResolution:([^\r\n]+)') {
@@ -1207,12 +1440,75 @@ if ($mcJava) {
     }
     if ($mcMods.Count -eq 0) {
         [void]$mcIssues.Add('Nenhum mod de otimização detectado (ex.: Sodium + Lithium / OptiFine). Eles dobram o FPS no Minecraft Java.')
+        [void]$mcGameChecks.Add((New-GameCheck 'mc_mods' 'Mods de Performance' 'Nenhum detectado' 'warn' 'Alto' 'Minecraft Java vanilla desperdiça muito desempenho de CPU/GPU.' 'Instale Sodium + Lithium (Fabric) ou OptiFine para ganhar bastante FPS.'))
+    } else {
+        $uMods = @($mcMods | Select-Object -Unique)
+        [void]$mcGameChecks.Add((New-GameCheck 'mc_mods' 'Mods de Performance' ($uMods -join ', ') 'ok' 'Alto' 'Mods de otimização detectados na pasta mods.' ''))
     }
     $lp = Join-Path $mcJavaDir 'launcher_profiles.json'
     if (Test-Path $lp) {
         $lpt = Get-Content -LiteralPath $lp -Raw -ErrorAction SilentlyContinue
         if ($lpt -match '-Xmx(\d+[GM])') {
             $mcJvmRam = $matches[1]
+        }
+    }
+
+    # Minecraft Java Telemetry FPS parser (requires Telemetry = All / telemetryOptInExtra:true)
+    $mcTelDir = Join-Path $mcJavaDir 'logs\telemetry'
+    if (Test-Path $mcTelDir) {
+        $telFiles = @(Get-ChildItem -LiteralPath $mcTelDir -File -ErrorAction SilentlyContinue |
+            Where-Object { ($_.Extension -eq '.json' -or $_.Name -like '*.json.gz') -and $_.Length -le 2097152 } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 15)
+        foreach ($tf in $telFiles) {
+            try {
+                $content = ''
+                if ($tf.Name -like '*.gz') {
+                    $fs = [System.IO.File]::OpenRead($tf.FullName)
+                    $gs = New-Object System.IO.Compression.GZipStream($fs, [System.IO.Compression.CompressionMode]::Decompress)
+                    $sr = New-Object System.IO.StreamReader($gs, [System.Text.Encoding]::UTF8)
+                    $content = $sr.ReadToEnd()
+                    $sr.Close(); $gs.Close(); $fs.Close()
+                } else {
+                    $content = Get-Content -LiteralPath $tf.FullName -Raw -ErrorAction SilentlyContinue
+                }
+                if (-not $content) { continue }
+                $sessSamples = New-Object System.Collections.Generic.List[double]
+                $mcVer = ''
+                $mcModded = $false
+                foreach ($line in ($content -split "`r?`n")) {
+                    if (-not ($line -match 'performance_metrics' -and $line -match 'frame_rate_samples')) { continue }
+                    $obj = $line | ConvertFrom-Json -ErrorAction SilentlyContinue
+                    if (-not $obj) { continue }
+                    $arr = $null
+                    if ($obj.frame_rate_samples) { $arr = @($obj.frame_rate_samples) }
+                    elseif ($obj.data -and $obj.data.frame_rate_samples) { $arr = @($obj.data.frame_rate_samples) }
+                    if ($arr) {
+                        foreach ($sv in $arr) {
+                            $dv = 0.0
+                            if ([double]::TryParse([string]$sv, [System.Globalization.NumberStyles]::Float, $invCulture, [ref]$dv) -and $dv -gt 0 -and $dv -lt 5000) {
+                                [void]$sessSamples.Add($dv)
+                            }
+                        }
+                    }
+                    if (-not $mcVer -and $obj.game_version) { $mcVer = [string]$obj.game_version }
+                    elseif (-not $mcVer -and $obj.data -and $obj.data.game_version) { $mcVer = [string]$obj.data.game_version }
+                    if ($obj.client_modded -eq $true -or ($obj.data -and $obj.data.client_modded -eq $true)) { $mcModded = $true }
+                }
+                if ($sessSamples.Count -gt 0) {
+                    $m = $sessSamples | Measure-Object -Average -Minimum -Maximum
+                    [void]$mcSessions.Add([ordered]@{
+                        date      = $tf.LastWriteTime.ToString('dd/MM/yyyy HH:mm')
+                        shortDate = $tf.LastWriteTime.ToString('dd/MM HH:mm')
+                        samples   = $sessSamples.Count
+                        avgFps    = [int][math]::Round($m.Average, 0)
+                        minFps    = [int][math]::Round($m.Minimum, 0)
+                        maxFps    = [int][math]::Round($m.Maximum, 0)
+                        version   = $mcVer
+                        modded    = [bool]$mcModded
+                    })
+                }
+            } catch {}
         }
     }
 }
@@ -1222,6 +1518,9 @@ $mcInfo = [ordered]@{
     bedrock        = [bool]$mcBedrock
     vsync          = [bool]$mcVsync
     fullscreen     = [bool]$mcFullscreen
+    telemetryOptIn = [bool]$mcTelemetryOptIn
+    fpsSupport     = 'opt_in'
+    sessions       = $mcSessions.ToArray()
     maxFps         = $mcMaxFps
     renderDistance = [int]$mcRenderDist
     fullscreenRes  = $mcFullscreenRes
@@ -1240,7 +1539,7 @@ if (Test-Path $epicDir) {
 }
 $detectedGames = @($detectedMap.Values | Sort-Object { $_.name } | Select-Object -First 20)
 
-[void]$categories.Add([ordered]@{ id='apps_games'; title='Apps em 2º Plano & Jogos'; icon='gamepad'; checks=$appChecks })
+[void]$categories.Add([ordered]@{ id='apps_bg'; title='Apps em 2º Plano'; icon='gamepad'; checks=$appChecks })
 
 # ==========================================================
 # SCORE CALCULATION (WEIGHTED, IGNORING 'info' HARDWARE ITEMS)
@@ -1328,7 +1627,131 @@ $score = if ($maxPts -gt 0) { [math]::Round(($earnedPts / $maxPts) * 100, 0) } e
 $grade = if ($score -ge 92) { 'S' } elseif ($score -ge 82) { 'A' } elseif ($score -ge 70) { 'B' } elseif ($score -ge 55) { 'C' } else { 'D' }
 
 $deductionsSorted = @($deductionsList | Sort-Object { $_.lostPts } -Descending)
-$winsSorted = @($winsList | Sort-Object { $_.gainedPts } -Descending | Select-Object -First 15)
+$winsSorted = @($winsList | Sort-Object { $_.gainedPts } -Descending)
+
+# ==========================================================
+# PERSONALIZED PER-GAME SCORES (ISOLATED FROM EACH OTHER)
+# ==========================================================
+$checkById = @{}
+foreach ($chk in $allChecks) {
+    $checkById[$chk.id] = $chk
+}
+
+function Build-GameScore {
+    param(
+        [string]$id,
+        [string]$name,
+        [bool]$installed,
+        $gameChecksList,
+        [string[]]$pcIds
+    )
+    $gEarned = 0.0; $gMax = 0.0
+    $gOk = 0; $gWarn = 0; $gAct = 0
+    $gChecksOut = New-Object System.Collections.Generic.List[object]
+    $pChecksOut = New-Object System.Collections.Generic.List[object]
+    $gDed = New-Object System.Collections.Generic.List[object]
+    $gWin = New-Object System.Collections.Generic.List[object]
+
+    $combined = New-Object System.Collections.Generic.List[object]
+    if ($gameChecksList) {
+        foreach ($gc in $gameChecksList) {
+            if ($gc) { [void]$combined.Add(@{ Item = $gc; Scope = 'game' }) }
+        }
+    }
+    foreach ($pidKey in $pcIds) {
+        if ($checkById.ContainsKey($pidKey)) {
+            [void]$combined.Add(@{ Item = $checkById[$pidKey]; Scope = 'pc' })
+        }
+    }
+
+    foreach ($entry in $combined) {
+        $item = $entry.Item
+        $scopeTag = $entry.Scope
+        $copy = [ordered]@{
+            id        = $item.id
+            title     = $item.title
+            value     = $item.value
+            status    = $item.status
+            impact    = $item.impact
+            detail    = $item.detail
+            fix       = $item.fix
+            fixAction = $item.fixAction
+            scope     = $scopeTag
+        }
+        if ($scopeTag -eq 'game') { [void]$gChecksOut.Add($copy) } else { [void]$pChecksOut.Add($copy) }
+        if ($item.status -eq 'info') { continue }
+        $w = switch ($item.impact) { 'Alto' { 5.0 } 'Medio' { 3.0 } default { 1.0 } }
+        $gMax += $w
+        if ($item.status -eq 'ok') {
+            $gOk++; $gEarned += $w
+            [void]$gWin.Add([ordered]@{
+                id        = $item.id
+                title     = $item.title
+                value     = $item.value
+                impact    = $item.impact
+                scope     = $scopeTag
+                gainedPts = [math]::Round($w, 1)
+            })
+        } elseif ($item.status -eq 'warn') {
+            $gWarn++; $g = $w * 0.55; $gEarned += $g
+            [void]$gDed.Add([ordered]@{
+                id        = $item.id
+                title     = $item.title
+                value     = $item.value
+                status    = 'warn'
+                impact    = $item.impact
+                scope     = $scopeTag
+                lostPts   = [math]::Round($w - $g, 1)
+                maxPts    = [math]::Round($w, 1)
+                fix       = $item.fix
+                fixAction = $item.fixAction
+            })
+        } elseif ($item.status -eq 'action') {
+            $gAct++
+            [void]$gDed.Add([ordered]@{
+                id        = $item.id
+                title     = $item.title
+                value     = $item.value
+                status    = 'action'
+                impact    = $item.impact
+                scope     = $scopeTag
+                lostPts   = [math]::Round($w, 1)
+                maxPts    = [math]::Round($w, 1)
+                fix       = $item.fix
+                fixAction = $item.fixAction
+            })
+        }
+    }
+
+    $gScore = if ($gMax -gt 0) { [int][math]::Round(($gEarned / $gMax) * 100, 0) } else { 100 }
+    $gGrade = if ($gScore -ge 92) { 'S' } elseif ($gScore -ge 82) { 'A' } elseif ($gScore -ge 70) { 'B' } elseif ($gScore -ge 55) { 'C' } else { 'D' }
+    $gDedSorted = @($gDed | Sort-Object { $_.lostPts } -Descending)
+    $gWinSorted = @($gWin | Sort-Object { $_.gainedPts } -Descending)
+
+    return [ordered]@{
+        id          = $id
+        name        = $name
+        installed   = [bool]$installed
+        score       = $gScore
+        grade       = $gGrade
+        earnedPts   = [math]::Round($gEarned, 1)
+        maxPts      = [math]::Round($gMax, 1)
+        okCount     = $gOk
+        warnCount   = $gWarn
+        actionCount = $gAct
+        gameChecks  = $gChecksOut.ToArray()
+        pcChecks    = $pChecksOut.ToArray()
+        deductions  = $gDedSorted
+        wins        = $gWinSorted
+    }
+}
+
+$gameScores = [ordered]@{
+    valorant  = (Build-GameScore 'valorant'  'VALORANT'          $valInstalled $valGameChecks @('ram_xmp','vbs','sec_boot','power','mmcss','pwr_throttle','udp_ports','tcp_rsc','vpn_warp','mouse_acc','recorders','heavy_apps'))
+    cs2       = (Build-GameScore 'cs2'       'CS2'               $cs2Installed $cs2GameChecks @('ram_xmp','vbs','gpu_driver_age','hags','power','mmcss','pwr_throttle','mouse_acc','recorders','vpn_warp','heavy_apps'))
+    lol       = (Build-GameScore 'lol'       'League of Legends' $lolInstalled $lolGameChecks @('ram_xmp','vbs','power','mmcss','udp_ports','tcp_rsc','vpn_warp','recorders','heavy_apps'))
+    minecraft = (Build-GameScore 'minecraft' 'Minecraft'         $mcInstalled  $mcGameChecks  @('ram_xmp','ram_usage','gpu_driver_age','power','ssd_trim','recorders','heavy_apps'))
+}
 
 # ==========================================================
 # FULL PC INVENTORY (specsFull) FOR "MEU PC" TAB
@@ -1501,7 +1924,7 @@ try {
 } catch {}
 
 $result = [ordered]@{
-    version      = '2.4.4'
+    version      = '2.5.0'
     timestamp    = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName = $env:COMPUTERNAME
     meta         = [ordered]@{
@@ -1541,6 +1964,7 @@ $result = [ordered]@{
     }
     specsFull   = $specsFull
     valorantNet = $valorantNet.ToArray()
+    gameScores  = $gameScores
     categories  = $categories
     runningApps = $runningApps
     games       = [ordered]@{

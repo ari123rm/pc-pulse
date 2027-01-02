@@ -20,7 +20,7 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.4.4";
+const APP_VERSION: &str = "2.5.0";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
@@ -1119,11 +1119,11 @@ fn main() {
     init_logger();
     let args: Vec<String> = env::args().collect();
     if args.iter().any(|a| a == "--self-test") {
-        let semver_ok = is_newer_version("v2.5.0", APP_VERSION)
+        let semver_ok = is_newer_version("v2.6.0", APP_VERSION)
             && !is_newer_version(APP_VERSION, APP_VERSION)
-            && !is_newer_version("2.4.1", APP_VERSION)
+            && !is_newer_version("2.4.4", APP_VERSION)
             && is_newer_version("v3.0.0", APP_VERSION)
-            && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.5.0/PCPulse.exe"))
+            && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.6.0/PCPulse.exe"))
             && !allowed_release_url("https://evil.example/PCPulse.exe");
         if !semver_ok {
             eprintln!("SELF_TEST_FAIL: OTA semver/url validation failed");
@@ -1187,6 +1187,13 @@ fn main() {
                 let cs2_installed = v["games"]["cs2"]["installed"].as_bool().unwrap_or(false);
                 let lol_installed = v["games"]["lol"]["installed"].as_bool().unwrap_or(false);
                 let mc_installed = v["games"]["minecraft"]["installed"].as_bool().unwrap_or(false);
+                let cs2_sessions = v["games"]["cs2"]["sessions"].as_array().map(|a| a.len()).unwrap_or(0);
+                let lol_sessions = v["games"]["lol"]["sessions"].as_array().map(|a| a.len()).unwrap_or(0);
+                let mc_sessions = v["games"]["minecraft"]["sessions"].as_array().map(|a| a.len()).unwrap_or(0);
+                let game_scores_ok = v["gameScores"]["valorant"]["score"].is_i64()
+                    && v["gameScores"]["cs2"]["score"].is_i64()
+                    && v["gameScores"]["lol"]["score"].is_i64()
+                    && v["gameScores"]["minecraft"]["score"].is_i64();
                 let score_breakdown_ok = v["scoreBreakdown"]["perCategory"].as_array().map(|a| !a.is_empty()).unwrap_or(false)
                     && v["scoreBreakdown"]["deductions"].is_array();
                 let specs_full_ok = v["specsFull"]["ram"]["sticks"].as_array().map(|a| !a.is_empty()).unwrap_or(false)
@@ -1207,8 +1214,9 @@ fn main() {
                     }
                 }
                 println!("info_count={}", v["counts"]["info"]);
-                println!("score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok}");
-                println!("val_sessions={val_sessions} detected_games={detected_games} running_apps={running_apps}");
+                println!("score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok} game_scores_ok={game_scores_ok}");
+                println!("val_sessions={val_sessions} lol_sessions={lol_sessions} mc_sessions={mc_sessions} cs2_sessions={cs2_sessions} detected_games={detected_games} running_apps={running_apps}");
+                println!("val_score={} cs2_score={} lol_score={} mc_score={}", v["gameScores"]["valorant"]["score"], v["gameScores"]["cs2"]["score"], v["gameScores"]["lol"]["score"], v["gameScores"]["minecraft"]["score"]);
                 println!("cs2_installed={cs2_installed} lol_installed={lol_installed} mc_installed={mc_installed}");
                 let ota_check = check_for_update(false);
                 println!(
@@ -1235,7 +1243,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.4.4 — Analisador Gaming")
+        .with_title("PC Pulse v2.5.0 — Analisador Gaming")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(1220.0, 800.0))
         .with_min_inner_size(LogicalSize::new(900.0, 620.0))
