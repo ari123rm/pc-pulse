@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,21 +15,54 @@ permissions:
 
 jobs:
   build-and-release:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -and $env:GITHUB_REF_NAME.StartsWith('v')) {
+            $env:GITHUB_REF_NAME
+          } else {
+            "v$ver"
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_run') {
+            git rev-parse -q --verify "refs/tags/$tag" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+              Write-Output "Tag $tag already exists — skipping automatic release."
+              "should_release=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              exit 0
+            }
+          }
+          Write-Output "Preparing release for $tag"
+          "should_release=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install Rust toolchain
+        if: steps.meta.outputs.should_release == 'true'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build PCPulse
+        if: steps.meta.outputs.should_release == 'true'
         run: cargo build --release --locked --bin PCPulse
 
       - name: Build PCPulse_Setup
+        if: steps.meta.outputs.should_release == 'true'
         run: cargo build --release --locked --bin PCPulse_Setup
 
       - name: Verify setup binary and embedded icon
+        if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
           $out = "$env:TEMP\pcpulse_setup_rel_out.txt"
@@ -45,6 +82,7 @@ jobs:
           }
 
       - name: Generate SHA256SUMS.txt
+        if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
           $lines = @()
@@ -59,15 +97,19 @@ jobs:
           )
           Get-Content SHA256SUMS.txt
 
-      - name: Publish GitHub Release
+      - name: Create tag and publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          if (-not $tag -or -not $tag.StartsWith('v')) {
-            $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-            $tag = "v$ver"
+          $tag = $env:RELEASE_TAG
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_run') {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a $tag -m "PC Pulse $tag"
+            git push origin $tag
           }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {

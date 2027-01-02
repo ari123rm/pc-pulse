@@ -1501,7 +1501,7 @@ try {
 } catch {}
 
 $result = [ordered]@{
-    version      = '2.4.2'
+    version      = '2.4.4'
     timestamp    = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName = $env:COMPUTERNAME
     meta         = [ordered]@{

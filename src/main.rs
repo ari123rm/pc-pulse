@@ -20,7 +20,7 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.4.2";
+const APP_VERSION: &str = "2.4.4";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
@@ -1235,7 +1235,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.4.2 — Analisador Gaming")
+        .with_title("PC Pulse v2.4.4 — Analisador Gaming")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(1220.0, 800.0))
         .with_min_inner_size(LogicalSize::new(900.0, 620.0))
