@@ -113,6 +113,81 @@ if ($wheaCpu -eq 0 -and $kp41 -eq 0) {
     [void]$biosChecks.Add((New-Check 'whea_kp' 'Estabilidade CPU/RAM & Quedas (7d)' "$wheaCpu WHEA-18/19 · $kp41 Kernel-Power 41" 'warn' 'Alto' 'Eventos de hardware corrigidos (XMP/undervolt/OC instável) ou desligamentos inesperados nos últimos 7 dias.' 'Se houver travamentos, revise estabilidade de XMP/EXPO, undervolt/Curve Optimizer e fonte de alimentação.'))
 }
 
+# CPU Max State, Turbo Boost Mode & Core Parking (AC power plan)
+$cpuMaxPct = Get-PowerAcValue 'SUB_PROCESSOR' 'PROCTHROTTLEMAX'
+if ($null -ne $cpuMaxPct -and $cpuMaxPct -lt 100) {
+    [void]$biosChecks.Add((New-Check 'cpu_max_state' 'Estado Máximo da CPU' "${cpuMaxPct}% (Turbo bloqueado!)" 'action' 'Alto' "O plano de energia limitou a CPU em ${cpuMaxPct}%, impedindo o Turbo Boost." 'Painel de Controle (control powercfg.cpl) -> Opções de Energia -> Estado de desempenho máximo = 100%.'))
+} else {
+    [void]$biosChecks.Add((New-Check 'cpu_max_state' 'Estado Máximo da CPU' '100% (Sem cap)' 'ok' 'Alto' 'CPU liberada para atingir clocks de Turbo Boost na tomada.' ''))
+}
+
+$cpuBoostMode = Get-PowerAcValue 'SUB_PROCESSOR' 'PERFBOOSTMODE'
+if ($null -ne $cpuBoostMode -and $cpuBoostMode -eq 0) {
+    [void]$biosChecks.Add((New-Check 'cpu_turbo_boost' 'Turbo Boost (Plano Energia)' 'Desativado (0)' 'action' 'Alto' 'Modo de aumento de desempenho da CPU está desligado — perda direta de clock e FPS!' 'Reative Processor Performance Boost Mode no plano de energia (Aggressive/Enabled).'))
+} else {
+    $boostTxt = if ($null -eq $cpuBoostMode) { 'Padrão (Agressivo)' } else { "Ativo (Modo $cpuBoostMode)" }
+    [void]$biosChecks.Add((New-Check 'cpu_turbo_boost' 'Turbo Boost (Plano Energia)' $boostTxt 'ok' 'Medio' 'Boost dinâmico liberado para jogos.' ''))
+}
+
+$cpuMinCores = Get-PowerAcValue 'SUB_PROCESSOR' 'CPMINCORES'
+if ($null -ne $cpuMinCores -and $cpuMinCores -lt 100) {
+    [void]$biosChecks.Add((New-Check 'cpu_core_parking' 'Core Parking (Núcleos Mín.)' "${cpuMinCores}% núcleos mínimos (Core Parking ativo)" 'warn' 'Medio' 'Núcleos estacionados podem gerar micro-stutter ao acordar durante partidas.' 'Defina Core Parking (CPMINCORES) em 100% no plano de energia na tomada.'))
+} else {
+    [void]$biosChecks.Add((New-Check 'cpu_core_parking' 'Core Parking (Núcleos Mín.)' '100% ativos (Sem Core Parking)' 'ok' 'Medio' 'Núcleos prontos para resposta imediata.' ''))
+}
+
+# RAM symmetry across sticks
+if ($sticks.Count -ge 2) {
+    $uniqSpd = @($sticks | ForEach-Object { [int]$_.ConfiguredClockSpeed } | Where-Object { $_ -gt 0 } | Select-Object -Unique)
+    $uniqCap = @($sticks | ForEach-Object { [int64]$_.Capacity } | Where-Object { $_ -gt 0 } | Select-Object -Unique)
+    if ($uniqSpd.Count -gt 1 -or $uniqCap.Count -gt 1) {
+        [void]$biosChecks.Add((New-Check 'bios_ram_symmetry' 'Simetria dos Pentes (RAM)' 'Pentes assimétricos (Flex/Downclock)' 'warn' 'Medio' 'Módulos com velocidades ou capacidades diferentes podem rodar em modo flex/downclock.' 'Se possível, use pares idênticos de capacidade e frequência para Dual Channel pleno.'))
+    } else {
+        [void]$biosChecks.Add((New-Check 'bios_ram_symmetry' 'Simetria dos Pentes (RAM)' "$($sticks.Count) pentes simétricos" 'ok' 'Baixo' 'Todos os pentes com mesma capacidade e frequência.' ''))
+    }
+}
+
+# BIOS Virtualization (info only)
+$vtTxt = if ($cpu.VirtualizationFirmwareEnabled) { 'ON' } else { 'OFF' }
+[void]$biosChecks.Add((New-Check 'bios_virt_iommu' 'Virtualização na BIOS (VT-x/SVM)' "VT-x/SVM $vtTxt" 'info' 'Baixo' 'Informação de firmware da BIOS — não reduz sua nota.' ''))
+
+# TPM readiness (Admin uses Win32_Tpm and caches $tpmObjCached; non-Admin checks TPM driver Start)
+$tpmObjCached = $null
+if ($isAdmin) {
+    $tpmOk = $true
+    $tpmTxt = 'Indisponível'
+    try {
+        $tpmObjCached = Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue
+        if ($tpmObjCached) {
+            $tpmOk = [bool]$tpmObjCached.IsEnabled_InitialValue
+            $tpmTxt = if ($tpmOk) { "Ativo (v$($tpmObjCached.SpecVersion.Split(',')[0]))" } else { 'Desativado' }
+        }
+    } catch {}
+    if ($tpmOk) {
+        [void]$biosChecks.Add((New-Check 'bios_tpm' 'Módulo TPM (Anti-Cheat)' $tpmTxt 'ok' 'Medio' 'TPM pronto para Windows 11 e anti-cheats como Riot Vanguard.' ''))
+    } else {
+        [void]$biosChecks.Add((New-Check 'bios_tpm' 'Módulo TPM (Anti-Cheat)' $tpmTxt 'warn' 'Alto' 'TPM desativado pode bloquear VALORANT/Vanguard no Windows 11.' 'Ative Intel PTT ou AMD fTPM na BIOS.'))
+    }
+} else {
+    $tpmStart = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Services\TPM' 'Start'
+    if ($tpmStart -eq 4) {
+        [void]$biosChecks.Add((New-Check 'bios_tpm' 'Módulo TPM (Anti-Cheat)' 'Serviço desativado' 'warn' 'Alto' 'Driver TPM desativado pode impedir anti-cheats como Vanguard.' 'Reative o serviço TPM ou verifique PTT/fTPM na BIOS.'))
+    } else {
+        [void]$biosChecks.Add((New-Check 'bios_tpm' 'Módulo TPM (Anti-Cheat)' 'Driver ativo' 'ok' 'Medio' 'Driver TPM habilitado no Windows.' ''))
+    }
+}
+
+# Memory Compression pressure
+$mcProc = Get-Process -Name 'Memory Compression' -ErrorAction SilentlyContinue | Select-Object -First 1
+$mcMb = if ($mcProc) { [int][math]::Round($mcProc.WorkingSet64 / 1MB, 0) } else { 0 }
+$dpeVal = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' 'DisablePagingExecutive'
+$dpeNote = if ($dpeVal -eq 1) { ' · PagingExec=OFF' } else { '' }
+if ($mcMb -gt 1500) {
+    [void]$biosChecks.Add((New-Check 'ram_compression' 'Compressão de Memória' "${mcMb} MB comprimidos$dpeNote" 'warn' 'Medio' 'Alta compressão de RAM indica pressão de memória e custo extra de CPU.' 'Feche apps pesados em segundo plano na aba Apps & Limpeza.' 'goto_apps'))
+} else {
+    [void]$biosChecks.Add((New-Check 'ram_compression' 'Compressão de Memória' "${mcMb} MB em compressão$dpeNote" 'ok' 'Baixo' 'Sem pressão relevante de memória comprimida.' ''))
+}
+
 [void]$categories.Add([ordered]@{ id='bios_cpu'; title='BIOS, CPU & RAM'; icon='cpu'; checks=$biosChecks })
 
 # ==========================================================
@@ -129,6 +204,10 @@ $gpuClocksStr = '-'
 $gpuPowerStr = '-'
 $gpuTempNum = $null
 $gpuVramGb = 0
+$gpuMemUsedMb = 0
+$gpuMemTotalMb = 0
+$gpuUtilPct = 0
+$gpuPstate = ''
 
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     $hasNvidia = $true
@@ -142,10 +221,27 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
         $gpuSpecTemp = "${gpuTempNum}°C"
         $gpuPowerStr = $p[6]
         $gpuClocksStr = "$($p[7]) / $($p[8]) ($($p[9]))"
-        if ($p[5] -match '(\d+)') { $gpuVramGb = [math]::Round([double]$matches[1] / 1024, 1) }
+        $gpuPstate = $p[9]
+        if ($p[3] -match '(\d+)') { $gpuUtilPct = [int]$matches[1] }
+        if ($p[4] -match '(\d+)') { $gpuMemUsedMb = [int]$matches[1] }
+        if ($p[5] -match '(\d+)') { $gpuMemTotalMb = [int]$matches[1]; $gpuVramGb = [math]::Round([double]$matches[1] / 1024, 1) }
         $gStatus = if ($gTemp -le 82) { 'ok' } else { 'warn' }
         $gFix = if ($gTemp -gt 82) { 'Melhore o fluxo de ar, limpe a poeira ou ajuste a curva de fan da GPU.' } else { '' }
         [void]$gpuChecks.Add((New-Check 'gpu_main' 'Placa de Vídeo (NVIDIA)' "$gpuSpecName · $gpuSpecTemp" $gStatus 'Alto' "Driver $($p[1]) | Uso $($p[3]) | VRAM $($p[4])/$($p[5]) | $($p[6]) | $gpuClocksStr." $gFix))
+
+        if ($gpuMemTotalMb -gt 0) {
+            $vramPct = [int][math]::Round(($gpuMemUsedMb / $gpuMemTotalMb) * 100, 0)
+            if ($vramPct -gt 35) {
+                [void]$gpuChecks.Add((New-Check 'gpu_vram_idle' 'VRAM em Uso (Fora do Jogo)' "$gpuMemUsedMb / $gpuMemTotalMb MiB (${vramPct}%)" 'warn' 'Medio' 'Muita VRAM já ocupada fora do jogo (navegadores, Wallpaper Engine ou overlays).' 'Feche abas/apps gráficos na aba Apps & Limpeza antes de jogar.' 'goto_apps'))
+            } else {
+                [void]$gpuChecks.Add((New-Check 'gpu_vram_idle' 'VRAM em Uso (Fora do Jogo)' "$gpuMemUsedMb / $gpuMemTotalMb MiB (${vramPct}%)" 'ok' 'Medio' 'Folga saudável de VRAM disponível.' ''))
+            }
+        }
+        if ($gpuUtilPct -le 15 -and $gpuTempNum -ge 60) {
+            [void]$gpuChecks.Add((New-Check 'gpu_idle_temp' 'Temperatura em Idle (GPU)' "${gpuTempNum}°C em idle ($gpuPstate · Uso ${gpuUtilPct}%)" 'warn' 'Medio' 'GPU quente mesmo com baixa carga.' 'Cheque fluxo de ar, poeira ou curva de fan da GPU.'))
+        } else {
+            [void]$gpuChecks.Add((New-Check 'gpu_idle_temp' 'Temperatura em Idle (GPU)' "${gpuTempNum}°C · $gpuPstate · Uso ${gpuUtilPct}%" 'ok' 'Baixo' 'Temperatura e estado de energia dentro do esperado.' ''))
+        }
     }
 
     $barRaw = (nvidia-smi -q | Select-String -Pattern 'BAR1 Memory Usage' -Context 0,3 | Out-String)
@@ -406,6 +502,56 @@ $vrrTxt = if ($vrrOn) { 'ON' } else { 'Padrão' }
 $mpoTxt = if ($mpoVal -eq 5) { 'OFF' } else { 'Ativo' }
 [void]$gpuChecks.Add((New-Check 'vrr_mpo' 'VRR & DWM MPO' "VRR $vrrTxt · MPO $mpoTxt" 'info' 'Baixo' 'Informação de sincronização/composição do DWM — não reduz sua nota.' ''))
 
+# TDR configuration
+$tdrLevel = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'TdrLevel'
+$tdrDelay = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'TdrDelay'
+if ($tdrLevel -eq 0) {
+    [void]$gpuChecks.Add((New-Check 'gpu_tdr_cfg' 'TDR do Driver de Vídeo' 'TDR Desativado (TdrLevel=0)' 'warn' 'Medio' 'Desativar TDR pode congelar o PC inteiro se o driver travar.' 'Remova TdrLevel=0 do registro para recuperação automática do driver.'))
+} else {
+    $tdTxt = if ($null -ne $tdrDelay) { "Padrão estável (Delay ${tdrDelay}s)" } else { 'Padrão estável' }
+    [void]$gpuChecks.Add((New-Check 'gpu_tdr_cfg' 'TDR do Driver de Vídeo' $tdTxt 'ok' 'Baixo' 'Proteção contra travamento total do driver ativa.' ''))
+}
+
+# GPU shader cache disk footprint (fast top-2-level scan)
+$scBytes = 0L
+foreach ($scDir in @("$env:LOCALAPPDATA\NVIDIA\DXCache","$env:LOCALAPPDATA\NVIDIA\GLCache","$env:LOCALAPPDATA\AMD\DxCache","$env:LOCALAPPDATA\D3DSCache")) {
+    if (-not (Test-Path -LiteralPath $scDir)) { continue }
+    try {
+        foreach ($f in (Get-ChildItem -LiteralPath $scDir -File -ErrorAction SilentlyContinue)) { $scBytes += $f.Length }
+        foreach ($sub in (Get-ChildItem -LiteralPath $scDir -Directory -ErrorAction SilentlyContinue | Select-Object -First 40)) {
+            foreach ($f in (Get-ChildItem -LiteralPath $sub.FullName -File -ErrorAction SilentlyContinue)) { $scBytes += $f.Length }
+        }
+    } catch {}
+}
+$scMb = [int][math]::Round($scBytes / 1MB, 0)
+if ($scMb -gt 4096) {
+    [void]$gpuChecks.Add((New-Check 'gpu_shader_cache' 'Cache de Shaders (GPU)' "${scMb} MB acumulado" 'warn' 'Baixo' 'Cache muito grande (>4 GB) pode conter shaders antigos após troca de driver.' 'Limpe DXCache/GLCache se notar travadas de compilação de shader.'))
+} else {
+    [void]$gpuChecks.Add((New-Check 'gpu_shader_cache' 'Cache de Shaders (GPU)' "${scMb} MB" 'ok' 'Baixo' 'Tamanho saudável de cache de shaders.' ''))
+}
+
+# GPU Vendor Overlays
+$nvOvProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(NVIDIA Overlay|NVIDIA Share|nvsphelper64)$' } | Select-Object -ExpandProperty Name -Unique)
+if ($nvOvProcs.Count -gt 0) {
+    [void]$gpuChecks.Add((New-Check 'nvidia_overlay' 'Overlay NVIDIA / ShadowPlay' "Ativo ($($nvOvProcs -join ', '))" 'warn' 'Medio' 'Sobreposição e Instant Replay consomem GPU/VRAM e adicionam hooks ao jogo.' 'Desative Sobreposição/Instant Replay no NVIDIA App se quiser máxima estabilidade de frametime.'))
+} else {
+    [void]$gpuChecks.Add((New-Check 'nvidia_overlay' 'Overlay NVIDIA / ShadowPlay' 'Desativado' 'ok' 'Medio' 'Sem overlay/gravação NVIDIA pesando em 2º plano.' ''))
+}
+
+$aiOvProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(AMDRSServ|AMDRSSrcExt|ArcControlAssist)$' } | Select-Object -ExpandProperty Name -Unique)
+if ($aiOvProcs.Count -gt 0) {
+    [void]$gpuChecks.Add((New-Check 'amd_intel_overlay' 'Overlay AMD / Intel' "Ativo ($($aiOvProcs -join ', '))" 'warn' 'Baixo' 'Overlay de driver pode gerar hooks e consumo extra.' 'Desative o overlay in-game no AMD Adrenalin / Intel Arc Control se notar stutter.'))
+} else {
+    [void]$gpuChecks.Add((New-Check 'amd_intel_overlay' 'Overlay AMD / Intel' 'Nenhum ativo' 'ok' 'Baixo' 'Sem overlay AMD/Intel ativo.' ''))
+}
+
+# DPI Scaling (info only)
+$dpiVal = Get-RegVal 'HKCU:\Control Panel\Desktop\WindowMetrics' 'AppliedDPI'
+if ($null -eq $dpiVal) { $dpiVal = Get-RegVal 'HKCU:\Control Panel\Desktop' 'LogPixels' }
+if ($null -eq $dpiVal -or [int]$dpiVal -le 0) { $dpiVal = 96 }
+$dpiPct = [int][math]::Round(([double]$dpiVal / 96.0) * 100, 0)
+[void]$gpuChecks.Add((New-Check 'gpu_hw_scaling' 'Escala DPI do Windows' "${dpiPct}% (${dpiVal} DPI)" 'info' 'Baixo' 'Informação de escala de interface — não reduz sua nota.' ''))
+
 $gpuErrs = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm','amdwddmg','amdkmdag'; Id=14,153,4101; StartTime=(Get-Date).AddDays(-7)} -ErrorAction SilentlyContinue).Count
 if ($gpuErrs -eq 0) {
     [void]$gpuChecks.Add((New-Check 'gpu_errs' 'Estabilidade Driver Vídeo (7d)' '0 erros críticos' 'ok' 'Alto' 'Nenhum crash/reset do driver de vídeo nos últimos 7 dias.' ''))
@@ -642,6 +788,89 @@ if (($transp -eq 0) -and ($widgets -eq 0 -or $null -eq $widgets)) {
     [void]$winChecks.Add((New-Check 'visual_dwm' 'Efeitos Visuais & Widgets' $vTxt 'info' 'Baixo' 'Opcional (não reduz sua nota): desativar transparência e Widgets economiza RAM/GPU do DWM em PCs mais apertados.' ''))
 }
 
+# UWP Background Apps
+$bgAppsDis = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications' 'GlobalUserDisabled'
+if ($bgAppsDis -eq 1) {
+    [void]$winChecks.Add((New-Check 'win_bg_apps' 'Apps UWP em 2º Plano' 'Desativados' 'ok' 'Baixo' 'Aplicativos da Microsoft Store bloqueados de rodar em segundo plano.' ''))
+} else {
+    [void]$winChecks.Add((New-Check 'win_bg_apps' 'Apps UWP em 2º Plano' 'Permitidos (Padrão)' 'warn' 'Baixo' 'Apps da Store podem acordar em segundo plano durante jogos.' 'Desative apps UWP em segundo plano em Configurações -> Aplicativos.'))
+}
+
+# Telemetry (DiagTrack) & SysMain
+$diagSvc = Get-CimInstance Win32_Service -Filter "Name='DiagTrack'" -ErrorAction SilentlyContinue
+if ($diagSvc -and $diagSvc.State -eq 'Running') {
+    [void]$winChecks.Add((New-Check 'win_diagtrack' 'Telemetria (DiagTrack)' 'Ativo (Telemetria)' 'warn' 'Baixo' 'Serviço de telemetria pode gerar picos pontuais de disco/CPU.' 'Opcional: desative o serviço Experiências de Usuário Conectado e Telemetria (DiagTrack) para reduzir picos de disco/CPU.'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_diagtrack' 'Telemetria (DiagTrack)' 'Inativo' 'ok' 'Baixo' 'Sem telemetria DiagTrack rodando.' ''))
+}
+
+$sysMainSvc = Get-CimInstance Win32_Service -Filter "Name='SysMain'" -ErrorAction SilentlyContinue
+$smTxt = if ($sysMainSvc -and $sysMainSvc.State -eq 'Running') { 'Ativo (Padrão)' } else { 'Desativado' }
+[void]$winChecks.Add((New-Check 'win_sysmain' 'Serviço SysMain (Superfetch)' $smTxt 'info' 'Baixo' 'Em SSDs modernos o SysMain costuma ter impacto mínimo — não reduz sua nota.' ''))
+
+# SearchIndexer RAM footprint
+$siProc = Get-Process -Name 'SearchIndexer' -ErrorAction SilentlyContinue | Select-Object -First 1
+$siMb = if ($siProc) { [int][math]::Round($siProc.WorkingSet64 / 1MB, 0) } else { 0 }
+if ($siMb -gt 250) {
+    [void]$winChecks.Add((New-Check 'win_search_idx' 'Indexação (SearchIndexer)' "${siMb} MB em uso" 'warn' 'Baixo' 'Indexador de busca usando bastante RAM em segundo plano.' 'Exclua pastas de jogos das Opções de Indexação do Windows.'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_search_idx' 'Indexação (SearchIndexer)' "${siMb} MB (Leve)" 'ok' 'Baixo' 'Uso leve de indexação de arquivos.' ''))
+}
+
+# Xbox Game Bar & Historical Capture
+$gbCap = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'AppCaptureEnabled'
+$gbHist = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'HistoricalCaptureEnabled'
+$gbProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(GameBar|GameBarFTServer)$' })
+if ($gbCap -eq 1 -or $gbHist -eq 1 -or $gbProcs.Count -gt 0) {
+    $gbDet = if ($gbProcs.Count -gt 0) { 'Processo GameBar ativo' } else { 'Captura em segundo plano ligada' }
+    [void]$winChecks.Add((New-Check 'win_gamebar_cap' 'Xbox Game Bar & Captura' $gbDet 'warn' 'Medio' 'Game Bar ativa pode gerar hooks e gravação em segundo plano.' 'Desative Xbox Game Bar e Capturas em Configurações -> Jogos.' 'win11'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_gamebar_cap' 'Xbox Game Bar & Captura' 'Desativada' 'ok' 'Baixo' 'Game Bar e captura histórica desligadas.' ''))
+}
+
+# Credential Guard (LSA)
+$lsaCfg = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' 'LsaCfgFlags'
+if ($null -ne $lsaCfg -and [int]$lsaCfg -gt 0) {
+    [void]$winChecks.Add((New-Check 'win_lsa_ppl' 'Credential Guard (LSA)' 'Credential Guard ativo (usa VBS)' 'warn' 'Medio' 'Credential Guard depende de virtualização/VBS, elevando latência.' 'Apenas desative em PCs pessoais dedicados a jogos (nunca em PCs corporativos).'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_lsa_ppl' 'Credential Guard (LSA)' 'Credential Guard OFF' 'ok' 'Baixo' 'Sem overhead adicional de Credential Guard.' ''))
+}
+
+# Application crashes (Event ID 1000, last 7 days)
+$appCrashes = 0
+try {
+    $appCrashes = @(Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=(Get-Date).AddDays(-7)} -ErrorAction SilentlyContinue).Count
+} catch {}
+if ($appCrashes -eq 0) {
+    [void]$winChecks.Add((New-Check 'win_app_crashes' 'Crashes de Apps (7 dias)' '0 crashes em 7 dias' 'ok' 'Medio' 'Nenhum fechamento inesperado crítico registrado.' ''))
+} elseif ($appCrashes -le 4) {
+    [void]$winChecks.Add((New-Check 'win_app_crashes' 'Crashes de Apps (7 dias)' "$appCrashes evento(s) em 7d" 'info' 'Baixo' 'Poucos eventos isolados — acompanhe se afetar algum jogo.' ''))
+} else {
+    [void]$winChecks.Add((New-Check 'win_app_crashes' 'Crashes de Apps (7 dias)' "$appCrashes crashes em 7d" 'warn' 'Medio' 'Muitos crashes de aplicativos recentes podem indicar driver, RAM ou overlay instável.' 'Verifique o Visualizador de Eventos -> Aplicativo para ver qual processo está travando.'))
+}
+
+# Notifications / Focus Assist (info only)
+$toastsOn = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'
+$faTxt = if ($toastsOn -eq 0) { 'Notificações OFF' } else { 'Notificações ativas' }
+[void]$winChecks.Add((New-Check 'win_focus_assist' 'Foco / Notificações' $faTxt 'info' 'Baixo' 'Ativar Não Perturbe evita popups durante partidas — não reduz sua nota.' ''))
+
+# Unneeded background services
+$uSvcs = @(Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Running' -and $_.Name -match '^(Fax|MapsBroker|WerSvc|RetailDemo|RemoteRegistry|WMPNetworkSvc)$' } | Select-Object -ExpandProperty Name)
+if ($uSvcs.Count -ge 2) {
+    [void]$winChecks.Add((New-Check 'win_unneeded_svcs' 'Serviços Extras do Windows' "$($uSvcs -join ', ')" 'warn' 'Baixo' 'Serviços legados/pouco usados ativos em segundo plano.' 'Coloque em Manual/Desativado em services.msc se não utilizar.'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_unneeded_svcs' 'Serviços Extras do Windows' "$($uSvcs.Count) ativo(s)" 'ok' 'Baixo' 'Conjunto enxuto de serviços extras.' ''))
+}
+
+# Windows Defender RAM load
+$defProc = Get-Process -Name 'MsMpEng' -ErrorAction SilentlyContinue | Select-Object -First 1
+$defMb = if ($defProc) { [int][math]::Round($defProc.WorkingSet64 / 1MB, 0) } else { 0 }
+if ($defMb -gt 500) {
+    [void]$winChecks.Add((New-Check 'win_defender_load' 'Carga Windows Defender' "${defMb} MB (Scan pesado)" 'warn' 'Medio' 'O Defender está com alto uso de memória (possível scan em andamento).' 'Adicione as pastas dos seus jogos nas exclusões do Windows Defender.'))
+} else {
+    [void]$winChecks.Add((New-Check 'win_defender_load' 'Carga Windows Defender' "${defMb} MB (Normal)" 'ok' 'Baixo' 'Uso saudável do antivírus nativo.' ''))
+}
+
 [void]$categories.Add([ordered]@{ id='windows'; title='Windows & Latência'; icon='shield'; checks=$winChecks })
 
 # ==========================================================
@@ -728,6 +957,46 @@ if ($tempMb -ge 2048) {
     [void]$stoChecks.Add((New-Check 'temp_size' 'Arquivos Temporários (%TEMP%)' "$tempMb MB" 'warn' 'Baixo' 'Pasta temporária acumulou bastante lixo (> 2 GB).' 'Clique em Limpar %TEMP% (sem Admin).' 'clean_temp'))
 } else {
     [void]$stoChecks.Add((New-Check 'temp_size' 'Arquivos Temporários (%TEMP%)' "$tempMb MB" 'ok' 'Baixo' 'Tamanho saudável de arquivos temporários.' ''))
+}
+
+# NTFS LastAccess & 8.3 short names (informational / optional)
+$laOut = (fsutil behavior query DisableLastAccess 2>$null) -join ' '
+if ($laOut -match '=\s*(1|3)\b') {
+    [void]$stoChecks.Add((New-Check 'ntfs_lastaccess' 'NTFS LastAccess Timestamp' 'Desativado (Sem escritas extras)' 'ok' 'Baixo' 'Evita atualizações de timestamp em cada leitura de arquivo.' ''))
+} else {
+    [void]$stoChecks.Add((New-Check 'ntfs_lastaccess' 'NTFS LastAccess Timestamp' 'Gerenciado pelo Windows' 'info' 'Baixo' 'Opcional: fsutil behavior set disablelastaccess 1 evita gravação de timestamp em cada leitura.' ''))
+}
+
+$d83Out = (fsutil behavior query Disable8dot3 2>$null) -join ' '
+if ($d83Out -match ':\s*1\b') {
+    [void]$stoChecks.Add((New-Check 'ntfs_8dot3' 'NTFS Nomes 8.3 (Legado)' 'Desativado' 'ok' 'Baixo' 'Sem overhead de criação de nomes curtos MS-DOS.' ''))
+} else {
+    [void]$stoChecks.Add((New-Check 'ntfs_8dot3' 'NTFS Nomes 8.3 (Legado)' 'Padrão por volume' 'info' 'Baixo' 'Padrão do Windows — não reduz sua nota.' ''))
+}
+
+# hiberfil.sys disk space
+if (Test-Path -LiteralPath 'C:\hiberfil.sys') {
+    [void]$stoChecks.Add((New-Check 'hiberfil_space' 'Arquivo de Hibernação (hiberfil)' 'Presente em C: (ocupa vários GB)' 'warn' 'Baixo' 'O arquivo de hibernação reserva grande parte da sua RAM no SSD C:.' 'Se não usa Hibernação, rode como Admin: powercfg /h off para liberar espaço no SSD.'))
+} else {
+    [void]$stoChecks.Add((New-Check 'hiberfil_space' 'Arquivo de Hibernação (hiberfil)' 'Inexistente (0 GB)' 'ok' 'Baixo' 'Espaço em C: livre de hibernação.' ''))
+}
+
+# OS Drive Media Type (SSD vs HDD)
+$cMedia = 'SSD'; $cBus = 'SATA/NVMe'
+try {
+    $cPart = Get-Partition -DriveLetter C -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cPart) {
+        $cDisk = $disks | Where-Object { [string]$_.DeviceId -eq [string]$cPart.DiskNumber } | Select-Object -First 1
+        if ($cDisk) {
+            $cMedia = [string]$cDisk.MediaType
+            $cBus = [string]$cDisk.BusType
+        }
+    }
+} catch {}
+if ($cMedia -eq 'HDD') {
+    [void]$stoChecks.Add((New-Check 'disk_write_cache' 'Disco do Sistema (C:)' "Windows em HDD mecânico ($cBus)!" 'action' 'Alto' 'Rodar Windows e jogos em HDD gera travadas graves de carregamento e paginação!' 'Migre o sistema operacional e jogos principais para um SSD NVMe ou SATA.'))
+} else {
+    [void]$stoChecks.Add((New-Check 'disk_write_cache' 'Disco do Sistema (C:)' "SSD ($cBus)" 'ok' 'Medio' 'Sistema instalado em SSD rápido.' ''))
 }
 
 [void]$categories.Add([ordered]@{ id='storage'; title='Armazenamento & SSDs'; icon='disk'; checks=$stoChecks })

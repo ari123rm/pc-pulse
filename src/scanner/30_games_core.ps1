@@ -80,10 +80,17 @@ foreach ($sd in $steamDirs) {
         $aid = ''
         $gname = ''
         $idir = ''
-        if ($acfTxt -match '"appid"\s+"(\d+)"') { $aid = $matches[1]; [void]$steamAppIds.Add($aid) }
-        if ($acfTxt -match '"name"\s+"([^"]+)"') { $gname = $matches[1]; Add-DetectedGame $gname 'Steam' }
+        $stateFlags = 0
+        if ($acfTxt -match '"appid"\s+"(\d+)"') { $aid = $matches[1] }
+        if ($acfTxt -match '"name"\s+"([^"]+)"') { $gname = $matches[1] }
+        if ($acfTxt -match '"StateFlags"\s+"(\d+)"') { $stateFlags = [int]$matches[1] }
         if ($acfTxt -match '"installdir"\s+"([^"]+)"') { $idir = Join-Path $sd ("common\" + $matches[1]) }
-        if ($aid -and $idir) { $steamGamePaths[$aid] = $idir }
+        $isFullyInstalled = (($stateFlags -band 4) -ne 0) -and $idir -and (Test-Path -LiteralPath $idir)
+        if ($isFullyInstalled) {
+            if ($aid) { [void]$steamAppIds.Add($aid) }
+            if ($gname) { Add-DetectedGame $gname 'Steam' }
+            if ($aid -and $idir) { $steamGamePaths[$aid] = $idir }
+        }
     }
 }
 
@@ -93,13 +100,80 @@ if (Test-Path $epicDir) {
     foreach ($item in (Get-ChildItem $epicDir -Filter '*.item' -ErrorAction SilentlyContinue)) {
         try {
             $ej = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
-            if ($ej.DisplayName) {
-                $dn = [string]$ej.DisplayName
-                [void]$epicNames.Add($dn)
-                Add-DetectedGame $dn 'Epic Games'
+            if ($ej.DisplayName -and $ej.InstallLocation -and (Test-Path -LiteralPath $ej.InstallLocation)) {
+                $exeOk = (-not $ej.LaunchExecutable) -or (Test-Path -LiteralPath (Join-Path $ej.InstallLocation $ej.LaunchExecutable))
+                if ($exeOk) {
+                    $dn = [string]$ej.DisplayName
+                    [void]$epicNames.Add($dn)
+                    Add-DetectedGame $dn 'Epic Games'
+                }
             }
         } catch {}
     }
+}
+
+# Scan Windows Uninstall Registry once for reliable install verification
+$uninstallEntries = New-Object System.Collections.Generic.List[object]
+foreach ($up in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+    try {
+        foreach ($ent in (Get-ItemProperty -Path $up -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName })) {
+            [void]$uninstallEntries.Add([PSCustomObject]@{
+                DisplayName     = [string]$ent.DisplayName
+                InstallLocation = [string]$ent.InstallLocation
+                DisplayIcon     = [string]$ent.DisplayIcon
+            })
+        }
+    } catch {}
+}
+
+function Test-UninstallGame {
+    param([string]$pattern, [string]$excludePattern = '')
+    foreach ($u in $uninstallEntries) {
+        if ($u.DisplayName -notmatch $pattern) { continue }
+        if ($excludePattern -and $u.DisplayName -match $excludePattern) { continue }
+        if ($u.InstallLocation) {
+            if (Test-Path -LiteralPath $u.InstallLocation) { return $true }
+            continue
+        }
+        if ($u.DisplayIcon) {
+            $iconExe = ($u.DisplayIcon -replace ',\-?\d+$', '').Trim().Trim('"')
+            if ($iconExe -match '\.exe$') {
+                if (Test-Path -LiteralPath $iconExe) { return $true }
+                continue
+            }
+        }
+        return $true
+    }
+    return $false
+}
+
+function Get-UninstallInstallLoc {
+    param([string]$pattern, [string]$excludePattern = '')
+    foreach ($u in $uninstallEntries) {
+        if ($u.DisplayName -notmatch $pattern) { continue }
+        if ($excludePattern -and $u.DisplayName -match $excludePattern) { continue }
+        if ($u.InstallLocation -and (Test-Path -LiteralPath $u.InstallLocation)) {
+            return $u.InstallLocation
+        }
+    }
+    return ''
+}
+
+# Riot Client associated installations
+$riotValDir = ''
+$riotLolDir = ''
+$rciPath = 'C:\ProgramData\Riot Games\RiotClientInstalls.json'
+if (Test-Path -LiteralPath $rciPath) {
+    try {
+        $rci = Get-Content -LiteralPath $rciPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+        if ($rci -and $rci.associated_client) {
+            foreach ($prop in $rci.associated_client.PSObject.Properties) {
+                $rp = ($prop.Name -replace '/', '\').TrimEnd('\')
+                if ($rp -match 'VALORANT' -and (Test-Path -LiteralPath $rp)) { $riotValDir = $rp }
+                if ($rp -match 'League of Legends' -and (Test-Path -LiteralPath $rp)) { $riotLolDir = $rp }
+            }
+        }
+    } catch {}
 }
 
 # Reusable parsers for Unreal / Source 2 configs
@@ -284,11 +358,27 @@ function Parse-Source2Video {
 # ==========================================================
 $valGameChecks = New-Object System.Collections.Generic.List[object]
 $valCfgDir = "$env:LOCALAPPDATA\VALORANT\Saved\Config"
-$valInstalled = Test-Path $valCfgDir
+$valCands = New-Object System.Collections.Generic.List[string]
+if ($riotValDir) { [void]$valCands.Add($riotValDir) }
+$uValLoc = Get-UninstallInstallLoc '^VALORANT$'
+if ($uValLoc) { [void]$valCands.Add($uValLoc) }
+foreach ($fv in $fixedVols) {
+    [void]$valCands.Add("$($fv.DriveLetter):\Riot Games\VALORANT\live")
+}
+$valInstalled = $false
+foreach ($vc in $valCands) {
+    if (-not $vc) { continue }
+    $vExe1 = Join-Path $vc 'VALORANT.exe'
+    $vExe2 = Join-Path $vc 'ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe'
+    if ((Test-Path -LiteralPath $vExe1) -or (Test-Path -LiteralPath $vExe2)) {
+        $valInstalled = $true
+        break
+    }
+}
 $valConfig = $null
 $valSessions = New-Object System.Collections.Generic.List[object]
 
-if ($valInstalled) {
+if ($valInstalled -and (Test-Path -LiteralPath $valCfgDir)) {
     Add-DetectedGame 'VALORANT' 'Riot Games'
 
     # Find active Riot account PUUID from RiotLocalMachine.ini
@@ -508,9 +598,8 @@ Register-SupportedGame 'valorant' 'VALORANT' 'FPS / Competitivo' 'Riot Games' $v
 $cs2GameChecks = New-Object System.Collections.Generic.List[object]
 $cs2Installed = $steamAppIds.Contains('730')
 $cs2CfgFiles = @()
-if (Test-Path 'C:\Program Files (x86)\Steam\userdata') {
+if ($cs2Installed -and (Test-Path 'C:\Program Files (x86)\Steam\userdata')) {
     $cs2CfgFiles = @(Get-ChildItem 'C:\Program Files (x86)\Steam\userdata' -Recurse -Filter 'cs2_video.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
-    if ($cs2CfgFiles.Count -gt 0) { $cs2Installed = $true }
 }
 $cs2Res = 'Padrão'; $cs2Mode = 'Desconhecido'; $cs2Vsync = $false; $cs2Msaa = 'Padrão'; $cs2Reflex = 'Padrão'; $cs2FpsMax = 'Padrão'; $cs2FpsMaxNum = 0; $cs2Parsed = $false
 if ($cs2CfgFiles.Count -gt 0) {
@@ -553,9 +642,18 @@ Register-SupportedGame 'cs2' 'CS2' 'FPS / Competitivo' 'Steam' $cs2Installed 'no
 # ==========================================================
 $lolGameChecks = New-Object System.Collections.Generic.List[object]
 $lolDir = $null
+$lolCands = New-Object System.Collections.Generic.List[string]
+if ($riotLolDir) { [void]$lolCands.Add($riotLolDir) }
+$uLolLoc = Get-UninstallInstallLoc '^League of Legends$'
+if ($uLolLoc) { [void]$lolCands.Add($uLolLoc) }
 foreach ($fv in $fixedVols) {
-    $cand = "$($fv.DriveLetter):\Riot Games\League of Legends"
-    if (Test-Path $cand) { $lolDir = $cand; break }
+    [void]$lolCands.Add("$($fv.DriveLetter):\Riot Games\League of Legends")
+}
+foreach ($lc in $lolCands) {
+    if ($lc -and (Test-Path -LiteralPath (Join-Path $lc 'LeagueClient.exe'))) {
+        $lolDir = $lc
+        break
+    }
 }
 $lolInstalled = ($null -ne $lolDir)
 $lolSessions = New-Object System.Collections.Generic.List[object]
@@ -710,8 +808,17 @@ Register-SupportedGame 'lol' 'League of Legends' 'MOBA / Esporte' 'Riot Games' $
 $mcGameChecks = New-Object System.Collections.Generic.List[object]
 $mcJavaDir = "$env:APPDATA\.minecraft"
 $mcBedrockDir = "$env:LOCALAPPDATA\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe"
-$mcJava = Test-Path $mcJavaDir
-$mcBedrock = Test-Path $mcBedrockDir
+$mcBedrock = $false
+try {
+    $mcBedrock = ($null -ne (Get-AppxPackage -Name 'Microsoft.MinecraftUWP' -ErrorAction SilentlyContinue | Select-Object -First 1))
+} catch {}
+$mcJava = $false
+try {
+    if ($null -ne (Get-AppxPackage -Name 'Microsoft.4297127D64EC6' -ErrorAction SilentlyContinue | Select-Object -First 1)) { $mcJava = $true }
+} catch {}
+if (-not $mcJava -and ((Test-Path -LiteralPath 'C:\Program Files (x86)\Minecraft Launcher\MinecraftLauncher.exe') -or (Test-Path -LiteralPath 'C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe') -or (Test-UninstallGame '^Minecraft( Launcher| Java)?$' 'Note Block|Server'))) {
+    $mcJava = $true
+}
 $mcInstalled = ($mcJava -or $mcBedrock)
 $mcSessions = New-Object System.Collections.Generic.List[object]
 $mcVsync = $false; $mcTelemetryOptIn = $false; $mcMaxFps = 'Padrão'; $mcRenderDist = 0; $mcMods = New-Object System.Collections.Generic.List[string]; $mcJvmRam = 'Padrão'; $mcParsed = $false

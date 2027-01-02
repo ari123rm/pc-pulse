@@ -34,25 +34,26 @@ function Parse-IniBoolCheck {
 $dlChecks = New-Object System.Collections.Generic.List[object]
 $dlInstalled = $steamAppIds.Contains('1422450')
 $dlParsed = $false; $dlSum = ''
-$dlVid = Find-SteamUserFile 'citadel_video.txt'
-if (-not $dlVid -and $steamGamePaths.ContainsKey('1422450')) {
-    $cand = Join-Path $steamGamePaths['1422450'] 'game\citadel\cfg\video.txt'
-    if (Test-Path $cand) { $dlVid = Get-Item -LiteralPath $cand }
-}
-if ($dlVid) {
-    $dlInstalled = $true
-    $m = Parse-Source2Video 'dl' $dlVid.FullName $dlChecks $true
-    $dlParsed = $m.parsed
-    $dlSum = "$($m.res) · $($m.mode)"
+if ($dlInstalled) {
+    $dlVid = Find-SteamUserFile 'citadel_video.txt'
+    if (-not $dlVid -and $steamGamePaths.ContainsKey('1422450')) {
+        $cand = Join-Path $steamGamePaths['1422450'] 'game\citadel\cfg\video.txt'
+        if (Test-Path $cand) { $dlVid = Get-Item -LiteralPath $cand }
+    }
+    if ($dlVid) {
+        $m = Parse-Source2Video 'dl' $dlVid.FullName $dlChecks $true
+        $dlParsed = $m.parsed
+        $dlSum = "$($m.res) · $($m.mode)"
+    }
 }
 Register-SupportedGame 'deadlock' 'Deadlock' 'FPS / Competitivo' 'Steam' $dlInstalled 'none' $dlParsed ((@($dlChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileFps $dlChecks $dlSum 'Configurações Source 2 (vídeo, sombras, shaders, partículas, Reflex).'
 
 # ---- 6. ROCKET LEAGUE (Steam 252950 / Epic) ----
 $rlChecks = New-Object System.Collections.Generic.List[object]
 $rlIni = Join-Path $docsDir 'My Games\Rocket League\TAGame\Config\TASystemSettings.ini'
-$rlInstalled = $steamAppIds.Contains('252950') -or $epicNames.Contains('Rocket League') -or (Test-Path $rlIni)
+$rlInstalled = $steamAppIds.Contains('252950') -or $epicNames.Contains('Rocket League')
 $rlParsed = $false; $rlSum = ''
-if (Test-Path $rlIni) {
+if ($rlInstalled -and (Test-Path $rlIni)) {
     $rTxt = Get-Content -LiteralPath $rlIni -Raw -ErrorAction SilentlyContinue
     if ($rTxt) {
         $rlParsed = $true
@@ -85,9 +86,9 @@ Register-SupportedGame 'rocket_league' 'Rocket League' 'MOBA / Esporte' 'Steam /
 # ---- 7. FORTNITE (Epic / UE5) ----
 $fnChecks = New-Object System.Collections.Generic.List[object]
 $fnIni = "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini"
-$fnInstalled = $epicNames.Contains('Fortnite') -or (Test-Path $fnIni)
+$fnInstalled = $epicNames.Contains('Fortnite')
 $fnParsed = $false; $fnSum = ''
-if (Test-Path $fnIni) {
+if ($fnInstalled -and (Test-Path $fnIni)) {
     $fnParsed = Parse-UeGameUserSettings 'fn' $fnIni $fnChecks
     $fTxt = Get-Content -LiteralPath $fnIni -Raw -ErrorAction SilentlyContinue
     if ($fTxt -match 'PreferredRHI=(\w+)') {
@@ -102,9 +103,9 @@ Register-SupportedGame 'fortnite' 'Fortnite' 'FPS / Competitivo' 'Epic Games' $f
 # ---- 8. APEX LEGENDS (Steam 1172470 / EA) ----
 $apChecks = New-Object System.Collections.Generic.List[object]
 $apCfg = Join-Path $savedGamesDir 'Respawn\Apex\local\videoconfig.txt'
-$apInstalled = $steamAppIds.Contains('1172470') -or (Test-Path $apCfg)
+$apInstalled = $steamAppIds.Contains('1172470') -or (Test-UninstallGame '^Apex Legends')
 $apParsed = $false; $apSum = ''
-if (Test-Path $apCfg) {
+if ($apInstalled -and (Test-Path $apCfg)) {
     $at = Get-Content -LiteralPath $apCfg -Raw -ErrorAction SilentlyContinue
     if ($at) {
         $apParsed = $true
@@ -136,9 +137,9 @@ Register-SupportedGame 'apex' 'Apex Legends' 'FPS / Competitivo' 'Steam / EA' $a
 # ---- 9. OVERWATCH 2 (Steam 2357570 / Battle.net) ----
 $owChecks = New-Object System.Collections.Generic.List[object]
 $owIni = Join-Path $docsDir 'Overwatch\Settings\Settings_v0.ini'
-$owInstalled = $steamAppIds.Contains('2357570') -or (Test-Path $owIni)
+$owInstalled = $steamAppIds.Contains('2357570') -or (Test-UninstallGame '^Overwatch')
 $owParsed = $false; $owSum = ''
-if (Test-Path $owIni) {
+if ($owInstalled -and (Test-Path $owIni)) {
     $ot = Get-Content -LiteralPath $owIni -Raw -ErrorAction SilentlyContinue
     if ($ot) {
         $owParsed = $true
@@ -164,12 +165,12 @@ if (Test-Path $owIni) {
 }
 Register-SupportedGame 'overwatch2' 'Overwatch 2' 'FPS / Competitivo' 'Battle.net / Steam' $owInstalled 'none' $owParsed ((@($owChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileFps $owChecks $owSum 'Lê Settings_v0.ini (VSync, Reflex, sombras, efeitos).'
 
-# ---- 10. GTA V (Steam 271590 / Epic / Rockstar) ----
+# ---- 10. GTA V (Steam 271590 / Enhanced 3240220 / Epic / Rockstar) ----
 $gtaChecks = New-Object System.Collections.Generic.List[object]
 $gtaXml = Join-Path $docsDir 'Rockstar Games\GTA V\settings.xml'
-$gtaInstalled = $steamAppIds.Contains('271590') -or $epicNames.Contains('Grand Theft Auto V') -or (Test-Path $gtaXml)
+$gtaInstalled = $steamAppIds.Contains('271590') -or $steamAppIds.Contains('3240220') -or $epicNames.Contains('Grand Theft Auto V') -or (Test-UninstallGame '^Grand Theft Auto V')
 $gtaParsed = $false; $gtaSum = ''
-if (Test-Path $gtaXml) {
+if ($gtaInstalled -and (Test-Path $gtaXml)) {
     try {
         [xml]$gx = Get-Content -LiteralPath $gtaXml -Raw -ErrorAction SilentlyContinue
         if ($gx -and $gx.Settings) {
@@ -202,9 +203,9 @@ Register-SupportedGame 'gtav' 'GTA V / FiveM' 'RPG / Mundo Aberto' 'Steam / Epic
 # ---- 11. CALL OF DUTY: WARZONE ----
 $wzChecks = New-Object System.Collections.Generic.List[object]
 $codPlayers = Join-Path $docsDir 'Call of Duty\players'
-$wzInstalled = $steamAppIds.Contains('1938090') -or (Test-Path $codPlayers)
+$wzInstalled = $steamAppIds.Contains('1938090') -or (Test-UninstallGame '^Call of Duty')
 $wzParsed = $false; $wzSum = ''
-if (Test-Path $codPlayers) {
+if ($wzInstalled -and (Test-Path $codPlayers)) {
     $cst = Get-ChildItem -LiteralPath $codPlayers -Filter 'options.*.cst' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($cst) {
         $wt = Get-Content -LiteralPath $cst.FullName -Raw -ErrorAction SilentlyContinue
@@ -232,9 +233,9 @@ Register-SupportedGame 'warzone' 'Call of Duty: Warzone' 'FPS / Competitivo' 'St
 # ---- 12. PUBG: BATTLEGROUNDS (Steam 578080, UE4) ----
 $pubgChecks = New-Object System.Collections.Generic.List[object]
 $pubgIni = "$env:LOCALAPPDATA\TslGame\Saved\Config\WindowsNoEditor\GameUserSettings.ini"
-$pubgInstalled = $steamAppIds.Contains('578080') -or (Test-Path $pubgIni)
+$pubgInstalled = $steamAppIds.Contains('578080') -or $epicNames.Contains('PUBG')
 $pubgParsed = $false
-if (Test-Path $pubgIni) {
+if ($pubgInstalled -and (Test-Path $pubgIni)) {
     $pubgParsed = Parse-UeGameUserSettings 'pubg' $pubgIni $pubgChecks
 }
 Register-SupportedGame 'pubg' 'PUBG: Battlegrounds' 'FPS / Competitivo' 'Steam' $pubgInstalled 'none' $pubgParsed ((@($pubgChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileUeBr $pubgChecks $(if ($pubgParsed) {'GameUserSettings.ini lido'} else {''}) 'Lê GameUserSettings.ini (VSync, sombras, folhagem, efeitos, pós-proc).'
@@ -242,9 +243,9 @@ Register-SupportedGame 'pubg' 'PUBG: Battlegrounds' 'FPS / Competitivo' 'Steam' 
 # ---- 13. RAINBOW SIX SIEGE (Steam 359550 / Ubisoft) ----
 $r6Checks = New-Object System.Collections.Generic.List[object]
 $r6Root = Join-Path $docsDir 'My Games\Rainbow Six - Siege'
-$r6Installed = $steamAppIds.Contains('359550') -or (Test-Path $r6Root)
+$r6Installed = $steamAppIds.Contains('359550') -or (Test-UninstallGame 'Rainbow Six.*Siege')
 $r6Parsed = $false
-if (Test-Path $r6Root) {
+if ($r6Installed -and (Test-Path $r6Root)) {
     $r6Ini = Get-ChildItem -LiteralPath $r6Root -Recurse -Filter 'GameSettings.ini' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($r6Ini) {
         $rt = Get-Content -LiteralPath $r6Ini.FullName -Raw -ErrorAction SilentlyContinue
@@ -284,24 +285,24 @@ Register-SupportedGame 'dota2' 'Dota 2' 'MOBA / Esporte' 'Steam' $dotaInstalled 
 # ---- 15. MARVEL RIVALS (Steam 2767030, UE5) ----
 $mrChecks = New-Object System.Collections.Generic.List[object]
 $mrIni = "$env:LOCALAPPDATA\Marvel\Saved\Config\Windows\GameUserSettings.ini"
-$mrInstalled = $steamAppIds.Contains('2767030') -or (Test-Path $mrIni)
+$mrInstalled = $steamAppIds.Contains('2767030') -or $epicNames.Contains('Marvel Rivals')
 $mrParsed = $false
-if (Test-Path $mrIni) {
+if ($mrInstalled -and (Test-Path $mrIni)) {
     $mrParsed = Parse-UeGameUserSettings 'mr' $mrIni $mrChecks
 }
 Register-SupportedGame 'marvel_rivals' 'Marvel Rivals' 'FPS / Competitivo' 'Steam / Epic' $mrInstalled 'none' $mrParsed ((@($mrChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileUeBr $mrChecks $(if ($mrParsed) {'GameUserSettings.ini lido'} else {''}) 'Lê GameUserSettings.ini (UE5, VSync, Lumen/Sombras, Efeitos).'
 
 # ---- 16. GENSHIN IMPACT ----
 $giChecks = New-Object System.Collections.Generic.List[object]
-$giInstalled = (Test-Path 'C:\Program Files\Genshin Impact') -or (Test-Path 'C:\Program Files\HoYoPlay') -or $epicNames.Contains('Genshin Impact')
+$giInstalled = (Test-Path -LiteralPath 'C:\Program Files\Genshin Impact\Genshin Impact game\GenshinImpact.exe') -or $epicNames.Contains('Genshin Impact') -or (Test-UninstallGame '^Genshin Impact')
 Register-SupportedGame 'genshin' 'Genshin Impact' 'RPG / Mundo Aberto' 'HoYoPlay / Epic' $giInstalled 'none' $false $false $pcProfileAaaGpu $giChecks '' 'Configurações ficam no registro criptografado; monitoramos o perfil de PC ideal.'
 
 # ---- 17. ROBLOX ----
 $rbxChecks = New-Object System.Collections.Generic.List[object]
 $rbxXml = "$env:LOCALAPPDATA\Roblox\GlobalBasicSettings_13.xml"
-$rbxInstalled = (Test-Path $rbxXml) -or (Test-Path "$env:LOCALAPPDATA\Roblox\Versions")
+$rbxInstalled = (Test-UninstallGame '^Roblox Player') -and (@(Get-ChildItem "$env:LOCALAPPDATA\Roblox\Versions" -Recurse -Filter 'RobloxPlayerBeta.exe' -ErrorAction SilentlyContinue).Count -gt 0)
 $rbxParsed = $false
-if (Test-Path $rbxXml) {
+if ($rbxInstalled -and (Test-Path $rbxXml)) {
     try {
         [xml]$rx = Get-Content -LiteralPath $rbxXml -Raw -ErrorAction SilentlyContinue
         $gLevel = ($rx.SelectNodes("//*[@name='SavedQualityLevel']") | Select-Object -First 1).InnerText
@@ -321,15 +322,19 @@ if (Test-Path $rbxXml) {
 }
 Register-SupportedGame 'roblox' 'Roblox' 'RPG / Mundo Aberto' 'Roblox Client' $rbxInstalled 'none' $rbxParsed ((@($rbxChecks | Where-Object { $_.group -eq 'graphics' })).Count -gt 0) $pcProfileSandbox $rbxChecks $(if ($rbxParsed) {'GlobalBasicSettings lido'} else {''}) 'Lê nível gráfico e modo de tela do Roblox.'
 
-# ---- 18. EA SPORTS FC 25 / 24 ----
+# ---- 18. EA SPORTS FC 26 / 25 / 24 ----
 $fcChecks = New-Object System.Collections.Generic.List[object]
-$fcIni = @(
-    (Join-Path $docsDir 'FC 25\fcsetup.ini'),
-    (Join-Path $docsDir 'FC 24\fcsetup.ini')
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-$fcInstalled = $steamAppIds.Contains('2669320') -or $steamAppIds.Contains('2195250') -or ($null -ne $fcIni)
+$fcInstalled = $steamAppIds.Contains('3405690') -or $steamAppIds.Contains('2669320') -or $steamAppIds.Contains('2195250') -or (Test-UninstallGame 'EA SPORTS FC|FC 2[456]')
+$fcIni = $null
+if ($fcInstalled) {
+    $fcIni = @(
+        (Join-Path $docsDir 'FC 26\fcsetup.ini'),
+        (Join-Path $docsDir 'FC 25\fcsetup.ini'),
+        (Join-Path $docsDir 'FC 24\fcsetup.ini')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
 $fcParsed = $false
-if ($fcIni) {
+if ($fcInstalled -and $fcIni) {
     $ft = Get-Content -LiteralPath $fcIni -Raw -ErrorAction SilentlyContinue
     if ($ft) {
         $fcParsed = $true
@@ -344,7 +349,7 @@ if ($fcIni) {
         }
     }
 }
-Register-SupportedGame 'eafc' 'EA SPORTS FC 25/24' 'MOBA / Esporte' 'EA App / Steam' $fcInstalled 'none' $fcParsed $false $pcProfileMoba $fcChecks $(if ($fcParsed) {'fcsetup.ini lido'} else {''}) 'Lê fcsetup.ini (VSync, modo de tela).'
+Register-SupportedGame 'eafc' 'EA SPORTS FC 26/25/24' 'MOBA / Esporte' 'EA App / Steam' $fcInstalled 'none' $fcParsed $false $pcProfileMoba $fcChecks $(if ($fcParsed) {'fcsetup.ini lido'} else {''}) 'Lê fcsetup.ini (VSync, modo de tela).'
 
 # ---- 19. RUST (Steam 252490) ----
 $rustChecks = New-Object System.Collections.Generic.List[object]
@@ -372,13 +377,16 @@ Register-SupportedGame 'rust' 'Rust' 'RPG / Mundo Aberto' 'Steam' $rustInstalled
 
 # ---- 20. PATH OF EXILE 1/2 (Steam 2694490 / 238960) ----
 $poeChecks = New-Object System.Collections.Generic.List[object]
-$poeIni = @(
-    (Join-Path $docsDir 'My Games\Path of Exile 2\poe2_production_Config.ini'),
-    (Join-Path $docsDir 'My Games\Path of Exile\production_Config.ini')
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-$poeInstalled = $steamAppIds.Contains('2694490') -or $steamAppIds.Contains('238960') -or ($null -ne $poeIni)
+$poeInstalled = $steamAppIds.Contains('2694490') -or $steamAppIds.Contains('238960') -or (Test-UninstallGame '^Path of Exile')
+$poeIni = $null
+if ($poeInstalled) {
+    $poeIni = @(
+        (Join-Path $docsDir 'My Games\Path of Exile 2\poe2_production_Config.ini'),
+        (Join-Path $docsDir 'My Games\Path of Exile\production_Config.ini')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
 $poeParsed = $false
-if ($poeIni) {
+if ($poeInstalled -and $poeIni) {
     $pt = Get-Content -LiteralPath $poeIni -Raw -ErrorAction SilentlyContinue
     if ($pt) {
         $poeParsed = $true
@@ -398,9 +406,9 @@ Register-SupportedGame 'poe' 'Path of Exile 1/2' 'RPG / Mundo Aberto' 'Steam / S
 # ---- 21. ELDEN RING (Steam 1245620) ----
 $erChecks = New-Object System.Collections.Generic.List[object]
 $erXml = "$env:APPDATA\EldenRing\GraphicsConfig.xml"
-$erInstalled = $steamAppIds.Contains('1245620') -or (Test-Path $erXml)
+$erInstalled = $steamAppIds.Contains('1245620')
 $erParsed = $false
-if (Test-Path $erXml) {
+if ($erInstalled -and (Test-Path $erXml)) {
     try {
         [xml]$ex = Get-Content -LiteralPath $erXml -Raw -ErrorAction SilentlyContinue
         $rt = $ex.config.RayTracingQuality
@@ -416,9 +424,9 @@ Register-SupportedGame 'elden_ring' 'Elden Ring' 'RPG / Mundo Aberto' 'Steam' $e
 # ---- 22. CYBERPUNK 2077 (Steam 1091500 / GOG / Epic) ----
 $cpChecks = New-Object System.Collections.Generic.List[object]
 $cpJson = "$env:LOCALAPPDATA\CD Projekt Red\Cyberpunk 2077\UserSettings.json"
-$cpInstalled = $steamAppIds.Contains('1091500') -or $epicNames.Contains('Cyberpunk 2077') -or (Test-Path $cpJson)
+$cpInstalled = $steamAppIds.Contains('1091500') -or $epicNames.Contains('Cyberpunk 2077') -or (Test-UninstallGame '^Cyberpunk 2077')
 $cpParsed = $false
-if (Test-Path $cpJson) {
+if ($cpInstalled -and (Test-Path $cpJson)) {
     $ct = Get-Content -LiteralPath $cpJson -Raw -ErrorAction SilentlyContinue
     if ($ct) {
         $cpParsed = $true

@@ -94,11 +94,11 @@ fn js_call(fn_name: &str, arg: &str) -> String {
 }
 
 fn run_self_test() -> ! {
-    let semver_ok = is_newer_version("v3.1.2", APP_VERSION)
+    let semver_ok = is_newer_version("v3.2.1", APP_VERSION)
         && !is_newer_version(APP_VERSION, APP_VERSION)
-        && !is_newer_version("3.1.0", APP_VERSION)
+        && !is_newer_version("3.1.1", APP_VERSION)
         && is_newer_version("v4.0.0", APP_VERSION)
-        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.2.0/PCPulse.exe"))
+        && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v3.3.0/PCPulse.exe"))
         && !allowed_release_url("https://evil.example/PCPulse.exe");
     if !semver_ok {
         eprintln!("SELF_TEST_FAIL: OTA semver/url validation failed");
@@ -155,6 +155,13 @@ fn run_self_test() -> ! {
                                     | "mouse_sens"
                                     | "vrr_mpo"
                                     | "visual_dwm"
+                                    | "bios_virt_iommu"
+                                    | "gpu_hw_scaling"
+                                    | "win_sysmain"
+                                    | "win_focus_assist"
+                                    | "ntfs_lastaccess"
+                                    | "ntfs_8dot3"
+                                    | "net_nagle"
                             ) && (st == "warn" || st == "action")
                             {
                                 physical_info_ok = false;
@@ -181,8 +188,19 @@ fn run_self_test() -> ! {
             println!(
                 "score_breakdown_ok={score_breakdown_ok} specs_full_ok={specs_full_ok} val_net_count={val_net_count} physical_info_ok={physical_info_ok} game_scores_ok={game_scores_ok}"
             );
+            let total_checks = v["counts"]["total"].as_u64().unwrap_or(0);
+            let installed_names: Vec<&str> = v["supportedGames"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|g| g["installed"].as_bool() == Some(true))
+                        .filter_map(|g| g["name"].as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
             println!(
-                "supported_games_count={supported_count} installed_supported={installed_supported} deadlock_present={deadlock_present} rocket_league_present={rl_present} cs2_fps_removed={cs2_fps_removed}"
+                "supported_games_count={supported_count} installed_supported={installed_supported} installed_names={:?} deadlock_present={deadlock_present} rocket_league_present={rl_present} cs2_fps_removed={cs2_fps_removed}",
+                installed_names
             );
             println!(
                 "val_sessions={val_sessions} lol_sessions={lol_sessions} mc_sessions={mc_sessions} running_apps={}",
@@ -215,8 +233,8 @@ fn run_self_test() -> ! {
                 "semver_ok={semver_ok} github_repo={GITHUB_REPO} live_ota_status={} live_ota_latest={}",
                 ota["status"], ota["latest"]
             );
-            if !game_scores_ok || supported_count < 22 || !cs2_fps_removed || !physical_info_ok {
-                eprintln!("SELF_TEST_FAIL: structural contract violated");
+            if !game_scores_ok || supported_count < 22 || !cs2_fps_removed || !physical_info_ok || total_checks < 100 {
+                eprintln!("SELF_TEST_FAIL: structural contract violated (total_checks={total_checks})");
                 std::process::exit(1);
             }
             std::process::exit(0);

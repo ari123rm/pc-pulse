@@ -84,7 +84,72 @@ if ($activeNet) {
         } else {
             [void]$netChecks.Add((New-Check 'nic_advanced' 'Duplex & Controle de Fluxo' 'Full-Duplex · Flow Control OFF' 'ok' 'Baixo' 'Transmissão bidirecional plena sem pausas de controle de fluxo.' ''))
         }
+
+        # Nagle algorithm (informational)
+        $nPath = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($activeNet.InterfaceGuid)"
+        $tcpAck = Get-RegVal $nPath 'TcpAckFrequency'
+        $tcpNd = Get-RegVal $nPath 'TCPNoDelay'
+        if ($tcpAck -eq 1 -and $tcpNd -eq 1) {
+            [void]$netChecks.Add((New-Check 'net_nagle' 'Algoritmo de Nagle' 'Desativado (TcpAckFrequency=1, TCPNoDelay=1)' 'ok' 'Baixo' 'Envio imediato de pacotes TCP pequenos.' ''))
+        } else {
+            [void]$netChecks.Add((New-Check 'net_nagle' 'Algoritmo de Nagle' 'Padrão do Windows' 'info' 'Baixo' 'Opcional: desativar Nagle reduz agrupamento de pacotes TCP pequenos — não reduz sua nota.' ''))
+        }
+
+        # LSO v2 IPv4/IPv6
+        $lso4 = $ethProps | Where-Object { $_.RegistryKeyword -eq '*LsoV2IPv4' } | Select-Object -First 1
+        $lso6 = $ethProps | Where-Object { $_.RegistryKeyword -eq '*LsoV2IPv6' } | Select-Object -First 1
+        $lsoOn = $false
+        foreach ($lp in @($lso4, $lso6)) {
+            if ($lp -and ((@($lp.RegistryValue) -contains '1') -or ($lp.DisplayValue -match '^(Activado|Ativado|Enabled)$'))) { $lsoOn = $true }
+        }
+        if ($lsoOn) {
+            [void]$netChecks.Add((New-Check 'net_lso' 'Large Send Offload (LSO v2)' 'LSO v2 ativo' 'warn' 'Baixo' 'Pode aumentar picos de latência em drivers Realtek/Intel mais antigos.' 'Opcional: desative Large Send Offload v2 (IPv4/IPv6) nas propriedades avançadas da placa de rede.'))
+        } else {
+            [void]$netChecks.Add((New-Check 'net_lso' 'Large Send Offload (LSO v2)' 'LSO v2 OFF' 'ok' 'Baixo' 'Sem agrupamento LSO v2 na placa de rede.' ''))
+        }
+
+        # Receive / Transmit Buffers
+        $rxProp = $ethProps | Where-Object { $_.RegistryKeyword -eq '*ReceiveBuffers' } | Select-Object -First 1
+        $txProp = $ethProps | Where-Object { $_.RegistryKeyword -eq '*TransmitBuffers' } | Select-Object -First 1
+        if ($rxProp -or $txProp) {
+            $rxB = if ($rxProp -and $rxProp.DisplayValue -match '(\d+)') { [int]$matches[1] } else { 0 }
+            $txB = if ($txProp -and $txProp.DisplayValue -match '(\d+)') { [int]$matches[1] } else { 0 }
+            if (($rxB -gt 0 -and $rxB -lt 256) -or ($txB -gt 0 -and $txB -lt 256)) {
+                [void]$netChecks.Add((New-Check 'net_buffers' 'Buffers RX/TX da Placa' "RX $rxB / TX $txB (Baixo)" 'warn' 'Baixo' 'Buffers baixos podem causar descartes em picos de tráfego.' 'Aumente Receive/Transmit Buffers nas propriedades avançadas da NIC.'))
+            } else {
+                [void]$netChecks.Add((New-Check 'net_buffers' 'Buffers RX/TX da Placa' "RX $rxB / TX $txB" 'ok' 'Baixo' 'Buffers adequados para tráfego intenso.' ''))
+            }
+        }
     }
+
+    # MTU
+    $ipIf = Get-NetIPInterface -InterfaceIndex $activeNet.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($ipIf -and $ipIf.NlMtu -gt 0) {
+        if ($ipIf.NlMtu -lt 1492) {
+            [void]$netChecks.Add((New-Check 'net_mtu' 'MTU da Rede (IPv4)' "$($ipIf.NlMtu) bytes (Baixo)" 'warn' 'Medio' 'MTU abaixo de 1492 pode fragmentar pacotes de jogos.' 'Revise o MTU do roteador/PPPoE (ideal: 1492 ou 1500).'))
+        } else {
+            [void]$netChecks.Add((New-Check 'net_mtu' 'MTU da Rede (IPv4)' "$($ipIf.NlMtu) bytes (Ideal)" 'ok' 'Baixo' 'Sem fragmentação desnecessária de pacotes.' ''))
+        }
+    }
+
+    # Adapter packet drops / errors
+    $nicStat = Get-NetAdapterStatistics -Name $activeNet.Name -ErrorAction SilentlyContinue
+    if ($nicStat) {
+        $drops = [int64]$nicStat.InboundDiscardedPackets + [int64]$nicStat.OutboundDiscardedPackets + [int64]$nicStat.ReceivedPacketErrors
+        if ($drops -gt 50) {
+            [void]$netChecks.Add((New-Check 'net_pkt_drops' 'Descartes & Erros da NIC' "$drops pacotes descartados/erro" 'warn' 'Medio' 'A placa de rede registrou perda ou erro em pacotes locais.' 'Teste outro cabo Ethernet Cat5e/Cat6 e atualize o driver da placa de rede.'))
+        } else {
+            [void]$netChecks.Add((New-Check 'net_pkt_drops' 'Descartes & Erros da NIC' "$drops descartes/erros" 'ok' 'Medio' 'Interface local operando sem perda significativa de pacotes.' ''))
+        }
+    }
+}
+
+# Teredo legacy IPv6 tunnel
+$teredoTxt = (netsh interface teredo show state 2>$null) -join ' '
+if ($teredoTxt -match 'disabled|desabilitado|offline') {
+    [void]$netChecks.Add((New-Check 'net_teredo' 'Túnel Teredo (Legado)' 'Desativado' 'ok' 'Baixo' 'Sem overhead de encapsulamento Teredo.' ''))
+} else {
+    [void]$netChecks.Add((New-Check 'net_teredo' 'Túnel Teredo (Legado)' 'Ativo (Túnel legado)' 'warn' 'Baixo' 'Túnel Teredo pode causar rotas estranhas em alguns jogos.' 'Rode como Admin: netsh interface teredo set state disabled.'))
 }
 
 if ($warpInstalled) {
@@ -232,8 +297,19 @@ foreach ($t in $baseTargets) {
 # 6. APPS EM 2º PLANO & JOGOS
 # ==========================================================
 $appChecks = New-Object System.Collections.Generic.List[object]
+$allProcSnap = @(Get-Process -ErrorAction SilentlyContinue)
+$userRunProps = if (Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run') { Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue } else { $null }
+$userRunNames = if ($userRunProps) { @($userRunProps.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | Select-Object -ExpandProperty Name) } else { @() }
 
-$recorders = @(Get-Process | Where-Object { $_.Name -match '^(ow-obs|obs64|MedalEncoder|Outplayed|BDcam)$' })
+function Get-ProcGroupMb([string]$regex) {
+    $sum = 0L
+    foreach ($pr in $allProcSnap) {
+        if ($pr.Name -match $regex) { $sum += $pr.WorkingSet64 }
+    }
+    return [int][math]::Round($sum / 1MB, 0)
+}
+
+$recorders = @($allProcSnap | Where-Object { $_.Name -match '^(ow-obs|obs64|MedalEncoder|Outplayed|BDcam)$' })
 if ($recorders.Count -gt 0) {
     $recNames = ($recorders.Name | Select-Object -Unique) -join ', '
     [void]$appChecks.Add((New-Check 'recorders' 'Gravadores de Vídeo Ativos' $recNames 'action' 'Alto' 'Gravação/clipes automáticos ativos consomem CPU, GPU e disco durante as partidas.' 'Desative Highlights/Gravação automática no app (ex.: Valorant Tracker / Outplayed / OBS).'))
@@ -272,6 +348,143 @@ if (Test-Path $discFile) {
     } else {
         [void]$appChecks.Add((New-Check 'discord_audio' 'Discord Áudio' ([string]$dj.audioSubsystem) 'ok' 'Baixo' 'Subsistema estável configurado.' ''))
     }
+    $discMb = Get-ProcGroupMb '^Discord$'
+    if ($dj.debugLogging -eq $true) {
+        [void]$appChecks.Add((New-Check 'discord_overlay' 'Discord Logs & Overlay' "Debug Logging ativo (${discMb} MB)" 'warn' 'Baixo' 'Logs de debug do Discord gravam em disco continuamente.' 'Discord -> Avançado -> desative Logging de Debug.'))
+    } elseif ($discMb -gt 450) {
+        [void]$appChecks.Add((New-Check 'discord_overlay' 'Discord Logs & Overlay' "Aberto (${discMb} MB)" 'warn' 'Medio' 'Discord consumindo bastante RAM — minimize para a bandeja e desligue o Overlay em jogos.' 'Desative Overlay de Jogo no Discord ou minimize antes da partida.' 'goto_apps'))
+    } else {
+        [void]$appChecks.Add((New-Check 'discord_overlay' 'Discord Logs & Overlay' "Leve (${discMb} MB)" 'ok' 'Baixo' 'Uso controlado do Discord.' ''))
+    }
+}
+
+# Overwolf deep audit
+$owMb = Get-ProcGroupMb '^(Overwolf|OverwolfBrowser|OverwolfHelper|OverwolfHelper64|ow-obs)$'
+$owRecOn = (@($allProcSnap | Where-Object { $_.Name -eq 'ow-obs' }).Count -gt 0)
+$owInRun = (@($userRunNames | Where-Object { $_ -match 'Overwolf' }).Count -gt 0)
+$owExtDir = "$env:LOCALAPPDATA\Overwolf\Extensions"
+$owExtCnt = if (Test-Path -LiteralPath $owExtDir) { @(Get-ChildItem -LiteralPath $owExtDir -Directory -ErrorAction SilentlyContinue).Count } else { 0 }
+if ($owRecOn) {
+    [void]$appChecks.Add((New-Check 'overwolf_audit' 'Overwolf & Extensões' "Gravando (ow-obs · ${owMb} MB)" 'action' 'Alto' 'Gravador embutido do Overwolf consome CPU/GPU/disco em tempo real.' 'Desative gravação/highlights no Overwolf ou feche na aba Apps & Limpeza.' 'goto_apps'))
+} elseif ($owMb -gt 0) {
+    [void]$appChecks.Add((New-Check 'overwolf_audit' 'Overwolf & Extensões' "Ativo (${owMb} MB · $owExtCnt app(s))" 'warn' 'Medio' 'Processos do Overwolf costumam causar hooks e micro-stutters em FPS competitivos.' 'Feche o Overwolf antes de jogar competitivo na aba Apps & Limpeza.' 'goto_apps'))
+} elseif ($owInRun) {
+    [void]$appChecks.Add((New-Check 'overwolf_audit' 'Overwolf & Extensões' 'No boot do Windows' 'warn' 'Baixo' 'Overwolf configurado para iniciar automaticamente com o Windows.' 'Desative Overwolf em Aplicativos de inicialização se não usa sempre.'))
+} else {
+    [void]$appChecks.Add((New-Check 'overwolf_audit' 'Overwolf & Extensões' 'Inativo' 'ok' 'Medio' 'Sem Overwolf rodando em segundo plano.' ''))
+}
+
+# TeamSpeak audit
+$tsRunning = (@($allProcSnap | Where-Object { $_.Name -match '^(ts3client_win64|ts3client_win32|TeamSpeak)$' }).Count -gt 0)
+$tsPlugDir = "$env:APPDATA\TS3Client\plugins"
+$tsOvPlug = if (Test-Path -LiteralPath $tsPlugDir) { @(Get-ChildItem -LiteralPath $tsPlugDir -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'overwolf|overlay' }).Count } else { 0 }
+if ($tsOvPlug -gt 0) {
+    [void]$appChecks.Add((New-Check 'teamspeak_audit' 'TeamSpeak & Plugins' 'Plugin de Overlay detectado' 'warn' 'Baixo' 'Plugin de overlay no TeamSpeak pode gerar hook extra sobre o jogo.' 'Remova o plugin de overlay no TeamSpeak se notar travadas.'))
+} elseif ($tsRunning) {
+    [void]$appChecks.Add((New-Check 'teamspeak_audit' 'TeamSpeak & Plugins' 'Rodando leve (sem overlay)' 'ok' 'Baixo' 'TeamSpeak ativo com baixo consumo de CPU/RAM.' ''))
+} else {
+    [void]$appChecks.Add((New-Check 'teamspeak_audit' 'TeamSpeak & Plugins' 'Não ativo' 'ok' 'Baixo' 'Sem TeamSpeak aberto.' ''))
+}
+
+# Steam WebHelper & background usage
+$steamMb = Get-ProcGroupMb '^(steam|steamwebhelper)$'
+if ($steamMb -gt 400) {
+    [void]$appChecks.Add((New-Check 'steam_bg_overlay' 'Steam & WebHelper' "WebHelper usando ${steamMb} MB" 'warn' 'Medio' 'Steam WebHelper consome bastante RAM quando aberto em segundo plano.' 'Feche o Steam (ou desative Overlay/Aceleração GPU do WebView) ao jogar fora da Steam.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'steam_bg_overlay' 'Steam & WebHelper' "${steamMb} MB (Leve)" 'ok' 'Baixo' 'Uso baixo ou Steam fechado.' ''))
+}
+
+# Browsers background mode, auto-launch & RAM
+$brMb = Get-ProcGroupMb '^(chrome|msedge|opera|firefox|brave)$'
+$brFlags = New-Object System.Collections.Generic.List[string]
+$brLocalStates = @{
+    Chrome  = "$env:LOCALAPPDATA\Google\Chrome\User Data\Local State"
+    Edge    = "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Local State"
+    Brave   = "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\User Data\Local State"
+    Opera   = "$env:APPDATA\Opera Software\Opera Stable\Local State"
+    OperaGX = "$env:APPDATA\Opera Software\Opera GX Stable\Local State"
+}
+foreach ($bk in $brLocalStates.Keys) {
+    $bp = $brLocalStates[$bk]
+    if (-not (Test-Path -LiteralPath $bp)) { continue }
+    try {
+        $bj = Get-Content -LiteralPath $bp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+        if ($bj -and $bj.background_mode -and $bj.background_mode.enabled -eq $true) {
+            [void]$brFlags.Add("$bk bg=ON")
+        }
+    } catch {}
+}
+foreach ($rn in $userRunNames) {
+    if ($rn -match 'MicrosoftEdgeAutoLaunch|Opera.*Assistant|ChromeAutoLaunch') {
+        [void]$brFlags.Add("AutoBoot")
+        break
+    }
+}
+$brExtra = if ($brFlags.Count -gt 0) { " · $($brFlags -join ', ')" } else { '' }
+if ($brMb -gt 1200 -or $brFlags.Count -gt 0) {
+    [void]$appChecks.Add((New-Check 'browsers_bg' 'Navegadores em 2º Plano' "${brMb} MB abertos$brExtra" 'warn' 'Medio' 'Navegadores abertos ou iniciando em 2º plano disputam RAM, VRAM e CPU com jogos.' 'Feche abas pesadas na aba Apps & Limpeza e desative modo em segundo plano.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'browsers_bg' 'Navegadores em 2º Plano' "${brMb} MB (Controlado)" 'ok' 'Medio' 'Consumo controlado dos navegadores.' ''))
+}
+
+# Wallpaper Engine fullscreen pause check (regex — avoids PS5.1 ConvertFrom-Json duplicate-key crash!)
+$weRunning = (@($allProcSnap | Where-Object { $_.Name -match '^(wallpaper64|wallpaper32)$' }).Count -gt 0)
+if ($weRunning) {
+    $wePauseOk = $false
+    foreach ($weCand in @('C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\config.json','C:\Program Files\Steam\steamapps\common\wallpaper_engine\config.json','G:\SteamLibrary\steamapps\common\wallpaper_engine\config.json','D:\SteamLibrary\steamapps\common\wallpaper_engine\config.json','E:\SteamLibrary\steamapps\common\wallpaper_engine\config.json')) {
+        if (Test-Path -LiteralPath $weCand) {
+            $weRaw = Get-Content -LiteralPath $weCand -Raw -ErrorAction SilentlyContinue
+            if ($weRaw -match '"fullscreen"\s*:\s*"(pause|stop)"') { $wePauseOk = $true }
+            break
+        }
+    }
+    if (-not $wePauseOk) {
+        [void]$appChecks.Add((New-Check 'wallpaper_engine' 'Wallpaper Engine' 'Rodando sem pausar em Tela Cheia!' 'action' 'Alto' 'Wallpaper Engine continua usando GPU/VRAM atrás de jogos!' 'Wallpaper Engine -> Configurações -> Desempenho -> Aplicativo em tela cheia = Pausar (ou feche na aba Apps).' 'goto_apps'))
+    } else {
+        [void]$appChecks.Add((New-Check 'wallpaper_engine' 'Wallpaper Engine' 'Ativo (Pausa em Tela Cheia)' 'ok' 'Baixo' 'Configurado para pausar quando um jogo está em tela cheia.' ''))
+    }
+} else {
+    [void]$appChecks.Add((New-Check 'wallpaper_engine' 'Wallpaper Engine' 'Inativo' 'ok' 'Baixo' 'Sem Wallpaper Engine usando GPU.' ''))
+}
+
+# Spotify HW acceleration & RAM
+$spMb = Get-ProcGroupMb '^Spotify$'
+$spHwOff = $false
+$spPrefs = "$env:APPDATA\Spotify\prefs"
+if (Test-Path -LiteralPath $spPrefs) {
+    $spRaw = Get-Content -LiteralPath $spPrefs -Raw -ErrorAction SilentlyContinue
+    if ($spRaw -match 'ui\.hardware_acceleration\s*=\s*false') { $spHwOff = $true }
+}
+if ($spHwOff -or $spMb -gt 350) {
+    $spTxt = if ($spHwOff) { 'Aceleração HW OFF (usa CPU)' } else { "Aberto (${spMb} MB)" }
+    [void]$appChecks.Add((New-Check 'spotify_audit' 'Spotify em 2º Plano' $spTxt 'warn' 'Baixo' 'Spotify com aceleração HW desligada ou alto uso de RAM pesa durante jogos.' 'Minimize/feche o Spotify ou ligue Aceleração de Hardware nas configs.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'spotify_audit' 'Spotify em 2º Plano' 'OK / Inativo' 'ok' 'Baixo' 'Sem impacto relevante do Spotify.' ''))
+}
+
+# Cloud Sync apps (OneDrive, Google Drive, Dropbox, iCloud)
+$csNames = @($allProcSnap | Where-Object { $_.Name -match '^(OneDrive|GoogleDriveFS|Dropbox|iCloudDrive)$' } | Select-Object -ExpandProperty Name -Unique)
+if ($csNames.Count -gt 0) {
+    [void]$appChecks.Add((New-Check 'cloud_sync_bg' 'Sincronização em Nuvem' "Ativo: $($csNames -join ', ')" 'warn' 'Baixo' 'Uploads automáticos em segundo plano causam picos de ping e disco.' 'Pause a sincronização na nuvem durante partidas para evitar picos de upload e disco.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'cloud_sync_bg' 'Sincronização em Nuvem' 'Nenhum sync ativo' 'ok' 'Baixo' 'Sem sincronização de nuvem competindo pela banda.' ''))
+}
+
+# Audio / Clip suites (SteelSeries GG/Sonar, NVIDIA Broadcast, Voicemeeter, Krisp)
+$saNames = @($allProcSnap | Where-Object { $_.Name -match '^(SteelSeriesGG|SteelSeriesSonar|NVIDIA Broadcast|voicemeeter|Krisp)$' } | Select-Object -ExpandProperty Name -Unique)
+if ($saNames.Count -gt 0) {
+    [void]$appChecks.Add((New-Check 'steelseries_audio_apps' 'Suites de Áudio / IA / Clipes' "Ativo: $($saNames -join ', ')" 'warn' 'Medio' 'Processamento de IA de áudio/clipes consome CPU/GPU continuamente.' 'Suites de clipes/IA de áudio consomem GPU/CPU — feche ou desative Moments durante ranked.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'steelseries_audio_apps' 'Suites de Áudio / IA / Clipes' 'Nenhum ativo' 'ok' 'Baixo' 'Sem suite pesada de áudio/IA ativa.' ''))
+}
+
+# RGB & Peripheral software bloat RAM
+$rgbList = @($allProcSnap | Where-Object { $_.Name -match '^(iCUE|ArmouryCrate|LGHUB|lghub_agent|RazerSynapse|RazerAppEngine|MSI Center|GCC|NZXT CAM|SignalRGB)$' } | Select-Object -ExpandProperty Name -Unique)
+$rgbMb = Get-ProcGroupMb '^(iCUE|ArmouryCrate|LGHUB|lghub_agent|RazerSynapse|RazerAppEngine|MSI Center|GCC|NZXT CAM|SignalRGB)$'
+if ($rgbMb -gt 300) {
+    [void]$appChecks.Add((New-Check 'rgb_periph_bloat' 'Softwares RGB & Periféricos' "${rgbMb} MB ($($rgbList -join ', '))" 'warn' 'Medio' 'Utilitários de RGB consumindo bastante memória e interrupções.' 'Feche os softwares RGB que não precisa durante partidas na aba Apps & Limpeza.' 'goto_apps'))
+} else {
+    [void]$appChecks.Add((New-Check 'rgb_periph_bloat' 'Softwares RGB & Periféricos' "${rgbMb} MB (Leve)" 'ok' 'Baixo' 'Consumo leve dos softwares de periféricos.' ''))
 }
 
 # Dynamic running apps inventory for the "Apps & Limpeza" tab

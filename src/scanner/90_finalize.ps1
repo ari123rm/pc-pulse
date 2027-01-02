@@ -195,7 +195,7 @@ $tpmState = 'Requer Admin'
 if ($isAdmin) {
     $tpmState = 'Indisponível'
     try {
-        $tpmObj = Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue
+        $tpmObj = if ($tpmObjCached) { $tpmObjCached } else { Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue }
         if ($tpmObj) { $tpmState = if ($tpmObj.IsEnabled_InitialValue) { "Ativo (v$($tpmObj.SpecVersion.Split(',')[0]))" } else { 'Desativado' } }
     } catch {}
 }

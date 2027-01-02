@@ -119,7 +119,30 @@
     val_mt: () => ({ tag: 'VALORANT', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: 'Renderização Multithread desligada?! Liga isso em Vídeo AGORA — é o maior boost grátis de FPS!' }),
     rust_gc: c => ({ tag: 'Rust · Stutter', pose: 'point', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: `GC Buffer do Rust em ${c.value}! Sobe pra gc.buffer 2048 ou 4096 no console pra cortar travadas.` }),
     mc_mods: () => ({ tag: 'Minecraft', pose: 'point', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: 'Minecraft Java sem Sodium/Lithium nem OptiFine?! Esses mods literalmente dobram seu FPS, sabia?' }),
-    mc_render: c => ({ tag: 'Minecraft', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `Render Distance em ${c.value} chora até CPU forte! Baixar pra 12–16 chunks salva os 1% lows.` })
+    mc_render: c => ({ tag: 'Minecraft', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `Render Distance em ${c.value} chora até CPU forte! Baixar pra 12–16 chunks salva os 1% lows.` }),
+    cpu_max_state: c => ({ tag: 'CPU · Cap', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: `O Estado Máximo da sua CPU tá em ${c.value}?! Você travou o próprio Turbo Boost! Sobe pra 100% agora!` }),
+    cpu_turbo_boost: () => ({ tag: 'CPU · Turbo', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: 'Turbo Boost da CPU tá DESATIVADO no plano de energia! Liga isso que você tá perdendo um caminhão de FPS!' }),
+    cpu_core_parking: c => ({ tag: 'CPU · Parking', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `${c.value}. Núcleos dormindo = micro-stutter na hora do tiro! Deixa 100% ativos na tomada.` }),
+    gpu_vram_idle: c => ({ tag: 'GPU · VRAM', pose: 'pout', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: `Já tem ${c.value} de VRAM usada fora do jogo?! Fecha abas, Wallpaper Engine ou overlays antes de puxar fila!` }),
+    gpu_idle_temp: c => ({ tag: 'GPU · Calor', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: `Sua placa tá em ${c.value} sem nem estar jogando! Limpa essa poeira e melhora o airflow, tsc!` }),
+    gpu_shader_cache: c => ({ tag: 'GPU · Cache', pose: 'pout', anim: 'anim-nod', fx: '💦', fxCls: 'warn', text: `Cache de shaders em ${c.value}! Já virou lixeira — limpa o DXCache antigo se começar a travar.` }),
+    nvidia_overlay: c => ({ tag: 'NVIDIA Overlay', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `${c.value} rodando por baixo dos panos! Se não tá gravando clipe, desliga pra suavizar o frametime.` }),
+    overwolf_audit: c => ({ tag: 'Overwolf', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: `Overwolf (${c.value}) adora devorar CPU e dar stutter em FPS! Se não precisa agora, fecha ou tira do boot.` }),
+    discord_overlay: c => ({ tag: 'Discord', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `Discord tá com ${c.value}! Minimiza pra bandeja e desativa o Overlay em jogo que já dá fôlego.` }),
+    teamspeak_audit: c => ({ tag: 'TeamSpeak', pose: 'pout', anim: 'anim-nod', fx: '💦', fxCls: 'warn', text: `TeamSpeak: ${c.value}. Plugin de overlay em cima do jogo só serve pra atrapalhar o frametime!` }),
+    steam_bg_overlay: c => ({ tag: 'Steam · Web', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `Steam WebHelper tá sugando ${c.value}! Jogando fora da Steam? Fecha ela sem dó!` }),
+    browsers_bg: c => ({ tag: 'Navegadores', pose: 'point', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: `Navegadores em 2º plano: ${c.value}! É sério que você quer 20 abas competindo com seu jogo?!` }),
+    wallpaper_engine: () => ({ tag: 'Wallpaper Engine', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: 'Wallpaper Engine tá rodando atrás do jogo em Tela Cheia?! Coloca em "Pausar" agora, b-baka!' }),
+    cloud_sync_bg: c => ({ tag: 'Nuvem · Sync', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `${c.value} sincronizando! Nada pior que perder troca de tiro por causa de upload da nuvem.` }),
+    steelseries_audio_apps: c => ({ tag: 'Suite Áudio', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: `${c.value} ativo! Clipes/IA de áudio pesam na CPU e GPU — desativa Moments na ranked.` }),
+    rgb_periph_bloat: c => ({ tag: 'RGB · Bloat', pose: 'pout', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: `Softwares RGB comendo ${c.value}! Luzinha não dá +10 FPS — fecha o que não precisa!` }),
+    win_diagtrack: () => ({ tag: 'Telemetria', pose: 'pout', anim: 'anim-nod', fx: '💦', fxCls: 'warn', text: 'Serviço DiagTrack (telemetria) ativo no fundo. Desativar ajuda a cortar picos aleatórios de disco/CPU!' }),
+    win_gamebar_cap: () => ({ tag: 'Game Bar', pose: 'point', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: 'Captura do Xbox Game Bar ativa! Desliga isso pra não perder FPS gravando o nada.' }),
+    hiberfil_space: () => ({ tag: 'SSD · Hiberfil', pose: 'pout', anim: 'anim-nod', fx: '💦', fxCls: 'warn', text: 'Arquivo hiberfil.sys comendo vários GB no C:! Se não usa Hibernação, roda powercfg /h off.' }),
+    disk_write_cache: () => ({ tag: 'SSD · Crítico', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: 'Windows rodando em HDD mecânico?! Amigão, um SSD vai mudar sua vida — sério!' }),
+    net_lso: () => ({ tag: 'Rede · LSO', pose: 'pout', anim: 'anim-tilt', fx: '💦', fxCls: 'warn', text: 'Large Send Offload v2 ligado na placa de rede. Desligar costuma deixar a resposta mais previsível!' }),
+    net_pkt_drops: c => ({ tag: 'Rede · Perda', pose: 'point', anim: 'anim-shake', fx: '💢', fxCls: 'angry', text: `Sua placa registrou ${c.value}! Testa outro cabo Ethernet e atualiza o driver da NIC.` }),
+    win_app_crashes: c => ({ tag: 'Estabilidade', pose: 'pout', anim: 'anim-shake', fx: '💦', fxCls: 'warn', text: `${c.value} registrados no Windows! Dá uma olhada nos drivers e no XMP se tá crashando direto.` })
   };
 
   function getProTip(c) {
