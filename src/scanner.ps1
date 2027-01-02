@@ -66,6 +66,10 @@ $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $sticks = @(Get-CimInstance Win32_PhysicalMemory)
 $gpus = @(Get-CimInstance Win32_VideoController)
 $bootTime = $os.LastBootUpTime
+$isAdmin = $false
+try {
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+} catch {}
 
 # ==========================================================
 # 1. BIOS, CPU & RAM
@@ -1790,10 +1794,12 @@ foreach ($gc in $gpus) {
 $diskFullList = New-Object System.Collections.Generic.List[object]
 foreach ($dk in $disks) {
     $dTemp = $null
-    try {
-        $rel = $dk | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
-        if ($rel -and $rel.Temperature) { $dTemp = [int]$rel.Temperature }
-    } catch {}
+    if ($isAdmin) {
+        try {
+            $rel = $dk | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+            if ($rel -and $rel.Temperature) { $dTemp = [int]$rel.Temperature }
+        } catch {}
+    }
     [void]$diskFullList.Add([ordered]@{
         model     = [string]$dk.FriendlyName
         bus       = [string]$dk.BusType
@@ -1840,12 +1846,16 @@ try {
 
 $osDispVer = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue).DisplayVersion
 $tpmState = 'Indisponível'
-try {
-    $tpmObj = Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue
-    if ($tpmObj) {
-        $tpmState = if ($tpmObj.IsEnabled_InitialValue) { "Ativo (v$($tpmObj.SpecVersion.Split(',')[0]))" } else { 'Desativado' }
-    }
-} catch {}
+if ($isAdmin) {
+    try {
+        $tpmObj = Get-CimInstance -Namespace root\CIMV2\Security\MicrosoftTpm -ClassName Win32_Tpm -ErrorAction SilentlyContinue
+        if ($tpmObj) {
+            $tpmState = if ($tpmObj.IsEnabled_InitialValue) { "Ativo (v$($tpmObj.SpecVersion.Split(',')[0]))" } else { 'Desativado' }
+        }
+    } catch {}
+} else {
+    $tpmState = 'Requer Admin'
+}
 
 $specsFull = [ordered]@{
     cpu = [ordered]@{
@@ -1918,13 +1928,8 @@ foreach ($er in $Error) {
         [void]$scannerWarnings.Add($entry)
     }
 }
-$isAdmin = $false
-try {
-    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-} catch {}
-
 $result = [ordered]@{
-    version      = '2.5.0'
+    version      = '2.5.1'
     timestamp    = (Get-Date -Format 'dd/MM/yyyy HH:mm:ss')
     computerName = $env:COMPUTERNAME
     meta         = [ordered]@{

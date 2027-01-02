@@ -20,7 +20,7 @@ use tao::{
 use wry::WebViewBuilder;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const APP_VERSION: &str = "2.5.0";
+const APP_VERSION: &str = "2.5.1";
 const GITHUB_REPO: &str = "ari123rm/pc-pulse";
 const SCANNER_PS1: &str = include_str!("scanner.ps1");
 const UI_HTML: &str = include_str!("ui.html");
@@ -87,6 +87,52 @@ fn logs_dir() -> PathBuf {
 
 fn log_file_path() -> PathBuf {
     logs_dir().join("pcpulse.log")
+}
+
+fn prefs_file_path() -> PathBuf {
+    env::var("LOCALAPPDATA")
+        .map(|base| PathBuf::from(base).join("PCPulse").join("prefs.json"))
+        .unwrap_or_else(|_| env::temp_dir().join("pcpulse_prefs.json"))
+}
+
+fn load_prefs_json() -> String {
+    let path = prefs_file_path();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return "{}".into();
+    };
+    let trimmed = raw.trim();
+    if trimmed.len() > 16_384 {
+        return "{}".into();
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return "{}".into();
+    };
+    if !val.is_object() {
+        return "{}".into();
+    }
+    serde_json::to_string(&val)
+        .unwrap_or_else(|_| "{}".into())
+        .replace("</", "<\\/")
+}
+
+fn save_prefs_json(raw: &str) {
+    if raw.len() > 16_384 {
+        return;
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return;
+    };
+    if !val.is_object() {
+        return;
+    }
+    let path = prefs_file_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let clean = serde_json::to_string(&val).unwrap_or_else(|_| "{}".into());
+    if let Err(e) = fs::write(&path, clean.as_bytes()) {
+        log_line("WARN", "PREFS", &format!("Falha ao salvar prefs.json: {e}"));
+    }
 }
 
 fn log_line(level: &str, source: &str, msg: &str) {
@@ -1121,7 +1167,7 @@ fn main() {
     if args.iter().any(|a| a == "--self-test") {
         let semver_ok = is_newer_version("v2.6.0", APP_VERSION)
             && !is_newer_version(APP_VERSION, APP_VERSION)
-            && !is_newer_version("2.4.4", APP_VERSION)
+            && !is_newer_version("2.5.0", APP_VERSION)
             && is_newer_version("v3.0.0", APP_VERSION)
             && allowed_release_url(&format!("https://github.com/{GITHUB_REPO}/releases/download/v2.6.0/PCPulse.exe"))
             && !allowed_release_url("https://evil.example/PCPulse.exe");
@@ -1243,7 +1289,7 @@ fn main() {
 
     let win_icon = tao::window::Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title("PC Pulse v2.5.0 — Analisador Gaming")
+        .with_title("PC Pulse v2.5.1 — Analisador Gaming")
         .with_window_icon(win_icon)
         .with_inner_size(LogicalSize::new(1220.0, 800.0))
         .with_min_inner_size(LogicalSize::new(900.0, 620.0))
@@ -1254,6 +1300,7 @@ fn main() {
     let mascot_pout_uri = format!("data:image/webp;base64,{}", B64.encode(MASCOT_POUT_WEBP));
     let mascot_point_uri = format!("data:image/webp;base64,{}", B64.encode(MASCOT_POINT_WEBP));
     let html_final = UI_HTML
+        .replace("__INITIAL_PREFS_JSON__", &load_prefs_json())
         .replace("__MASCOT_NORMAL_URI__", &mascot_normal_uri)
         .replace("__MASCOT_POUT_URI__", &mascot_pout_uri)
         .replace("__MASCOT_POINT_URI__", &mascot_point_uri);
@@ -1395,6 +1442,12 @@ fn main() {
                     if let Some(u) = msg.url {
                         open_https_url(&u);
                     }
+                }
+                "save_prefs" => {
+                    let text = msg.text.unwrap_or_default();
+                    thread::spawn(move || {
+                        save_prefs_json(&text);
+                    });
                 }
                 _ => {}
             }

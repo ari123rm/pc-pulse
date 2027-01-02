@@ -6,10 +6,16 @@
 <meta name="color-scheme" content="dark">
 <script>
 try {
-  document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "dark";
+  window.__PCPULSE_PREFS = __INITIAL_PREFS_JSON__;
+} catch {
+  window.__PCPULSE_PREFS = {};
+}
+try {
+  const savedScheme = (window.__PCPULSE_PREFS && window.__PCPULSE_PREFS.colorScheme) || localStorage.getItem("color-scheme") || "dark";
+  document.querySelector('meta[name="color-scheme"]').content = (savedScheme === "light" || savedScheme === "dark") ? savedScheme : "dark";
 } catch {}
 </script>
-<title>PC Pulse v2.5.0 — Analisador Gaming</title>
+<title>PC Pulse v2.5.1 — Analisador Gaming</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -1882,7 +1888,7 @@ footer {
         <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 13 20 16 12 22 12"/></svg>
       </div>
       <div>
-        <div class="brand-title">PC Pulse <span class="ver">v2.5.0</span></div>
+        <div class="brand-title">PC Pulse <span class="ver">v2.5.1</span></div>
         <div class="brand-sub">Diagnóstico de hardware, sistema, rede e FPS</div>
       </div>
     </div>
@@ -2058,7 +2064,7 @@ footer {
   </main>
 
   <footer>
-    <span>PC Pulse v2.5.0 · Zero telemetria · 100% local</span>
+    <span>PC Pulse v2.5.1 · Zero telemetria · 100% local</span>
     <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <button type="button" class="link-btn" id="btn-check-update">Verificar atualizações</button>
       <span>Compartilhe o <strong>PCPulse_Setup.exe</strong> ou <strong>PCPulse.exe</strong></span>
@@ -2197,18 +2203,43 @@ footer {
   let jsErrGuard = false;
   const FPS_MILESTONES = [60, 120, 144, 240, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000];
   const DEFAULT_FPS_GOALS = { valorant: 300, cs2: 300, lol: 144, minecraft: 144 };
+  const prefs = (window.__PCPULSE_PREFS && typeof window.__PCPULSE_PREFS === 'object') ? window.__PCPULSE_PREFS : {};
+  prefs.fpsGoals = Object.assign({}, DEFAULT_FPS_GOALS, (prefs.fpsGoals && typeof prefs.fpsGoals === 'object') ? prefs.fpsGoals : {});
+
+  function persistPrefs() {
+    try {
+      if (prefs.colorScheme === 'light' || prefs.colorScheme === 'dark') {
+        localStorage.setItem('color-scheme', prefs.colorScheme);
+      }
+      if (prefs.mascotHidden) {
+        localStorage.setItem('pcpulse-mascot-hidden', '1');
+      } else {
+        localStorage.removeItem('pcpulse-mascot-hidden');
+      }
+      for (const k of Object.keys(prefs.fpsGoals || {})) {
+        localStorage.setItem('pcpulse-fps-goal-' + k, String(prefs.fpsGoals[k]));
+      }
+    } catch {}
+    post({ cmd: 'save_prefs', text: JSON.stringify(prefs) });
+  }
 
   function getFpsGoal(gameId) {
+    const mem = parseInt(prefs.fpsGoals[gameId], 10);
+    if (!isNaN(mem) && mem >= 30 && mem <= 1500) return mem;
     try {
       const saved = parseInt(localStorage.getItem('pcpulse-fps-goal-' + gameId) || '', 10);
-      if (!isNaN(saved) && saved >= 30 && saved <= 1500) return saved;
+      if (!isNaN(saved) && saved >= 30 && saved <= 1500) {
+        prefs.fpsGoals[gameId] = saved;
+        return saved;
+      }
     } catch {}
     return DEFAULT_FPS_GOALS[gameId] || 240;
   }
   function setFpsGoal(gameId, val) {
     const n = Math.max(30, Math.min(1500, Math.round(Number(val) || 0)));
     if (!n) return;
-    try { localStorage.setItem('pcpulse-fps-goal-' + gameId, String(n)); } catch {}
+    prefs.fpsGoals[gameId] = n;
+    persistPrefs();
   }
 
   const FIX_LABELS = {
@@ -2268,9 +2299,8 @@ footer {
   const renderedScheme = () => (metaScheme.content === 'light' || metaScheme.content === 'dark') ? metaScheme.content : systemScheme();
   document.getElementById('btn-theme').addEventListener('click', () => {
     const target = renderedScheme() === 'dark' ? 'light' : 'dark';
-    try {
-      localStorage.setItem('color-scheme', target);
-    } catch {}
+    prefs.colorScheme = target;
+    persistPrefs();
     metaScheme.content = target;
   });
   window.addEventListener('storage', e => {
@@ -2772,26 +2802,34 @@ footer {
     }
   }
 
-  try {
-    if (localStorage.getItem('pcpulse-mascot-hidden') === '1') {
-      userHidMascot = true;
-      mascotEl.classList.add('hidden');
-      mascotRestore.classList.remove('hidden');
-    }
-  } catch {}
-  document.getElementById('btn-mascot-hide').addEventListener('click', e => {
-    e.stopPropagation();
+  if (prefs.mascotHidden) {
     userHidMascot = true;
     mascotEl.classList.add('hidden');
     mascotRestore.classList.remove('hidden');
-    try { localStorage.setItem('pcpulse-mascot-hidden', '1'); } catch {}
+  } else {
+    try {
+      if (localStorage.getItem('pcpulse-mascot-hidden') === '1') {
+        userHidMascot = true;
+        mascotEl.classList.add('hidden');
+        mascotRestore.classList.remove('hidden');
+      }
+    } catch {}
+  }
+  document.getElementById('btn-mascot-hide').addEventListener('click', e => {
+    e.stopPropagation();
+    userHidMascot = true;
+    prefs.mascotHidden = true;
+    mascotEl.classList.add('hidden');
+    mascotRestore.classList.remove('hidden');
+    persistPrefs();
   });
   mascotRestore.addEventListener('click', () => {
     userHidMascot = false;
+    prefs.mascotHidden = false;
     mascotEl.classList.remove('hidden');
     mascotRestore.classList.add('hidden');
     refreshMascotQueue(lastData, currentTab, selectedGame, true);
-    try { localStorage.removeItem('pcpulse-mascot-hidden'); } catch {}
+    persistPrefs();
   });
 
   document.getElementById('mascot-btn').addEventListener('click', () => {
@@ -2920,7 +2958,7 @@ footer {
   function buildTextReport(data, markdown) {
     const lines = [];
     const b = markdown ? '**' : '';
-    lines.push(`${b}PC Pulse v2.5.0 — Relatório de Análise${b}`);
+    lines.push(`${b}PC Pulse v2.5.1 — Relatório de Análise${b}`);
     lines.push(`PC: ${data.computerName} | Data: ${data.timestamp}`);
     lines.push(`${b}Score: ${data.score}/100 (Nota ${data.grade})${b} | OK: ${data.counts.ok} | Avisos: ${data.counts.warn} | Ações: ${data.counts.action}`);
     lines.push('');
@@ -4057,7 +4095,7 @@ footer {
 
   function buildBugHeader(note) {
     const lines = [];
-    lines.push(`Versão: PC Pulse v2.5.0`);
+    lines.push(`Versão: PC Pulse v2.5.1`);
     if (note && note.trim()) {
       lines.push(`Relato do usuário: ${note.trim()}`);
     } else {
@@ -4112,7 +4150,7 @@ footer {
   });
   document.getElementById('btn-logs-discord').addEventListener('click', () => {
     const note = document.getElementById('bug-note').value;
-    const header = '**PC Pulse v2.5.0 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
+    const header = '**PC Pulse v2.5.1 — Bug Report**\n' + buildBugHeader(note) + '\n```\n';
     const footer = '\n```';
     const maxLogLen = Math.max(200, 1900 - header.length - footer.length);
     let tail = lastLogsText || '(sem logs)';
@@ -4141,21 +4179,35 @@ footer {
     }
   });
 
+  function applyCustomGoal(gid) {
+    const inp = document.getElementById('goal-custom-in-' + gid);
+    const val = inp ? parseInt(inp.value, 10) : 0;
+    if (isNaN(val) || val < 30 || val > 1500) {
+      showToast('Escolha uma meta entre 30 e 1500 FPS.');
+      return;
+    }
+    setFpsGoal(gid, val);
+    if (lastData) {
+      renderGames(lastData);
+      refreshMascotQueue(lastData, 'games', gid, true);
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const inp = e.target.closest('.goal-custom-input');
+    if (!inp) return;
+    const m = (inp.id || '').match(/^goal-custom-in-(.+)$/);
+    if (m) {
+      e.preventDefault();
+      applyCustomGoal(m[1]);
+    }
+  });
+
   document.addEventListener('click', e => {
     const goalApply = e.target.closest('[data-goal-apply]');
     if (goalApply) {
-      const gid = goalApply.getAttribute('data-goal-apply');
-      const inp = document.getElementById('goal-custom-in-' + gid);
-      const val = inp ? parseInt(inp.value, 10) : 0;
-      if (isNaN(val) || val < 30 || val > 1500) {
-        showToast('Escolha uma meta entre 30 e 1500 FPS.');
-        return;
-      }
-      setFpsGoal(gid, val);
-      if (lastData) {
-        renderGames(lastData);
-        refreshMascotQueue(lastData, 'games', gid, true);
-      }
+      applyCustomGoal(goalApply.getAttribute('data-goal-apply'));
       return;
     }
     const bdTabBtn = e.target.closest('[data-bd-tab]');
